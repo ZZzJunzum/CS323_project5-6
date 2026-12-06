@@ -455,11 +455,14 @@ public class IRGenerator extends SplcBaseVisitor<Void> {
         simplify(blocks.values(), aliases);
         if (finish) {
             lowerConstantDivision(blocks.values());
+            reduceConstantMultiplication(blocks.values());
             simplify(blocks.values(), aliases);
             eliminateDead(blocks.values());
             unrollLoops(blocks);
             simplify(blocks.values(), aliases);
         }
+        eliminateCommonExpressions(blocks, aliases);
+        simplify(blocks.values(), aliases);
         eliminateDead(blocks.values());
         StringBuilder output = new StringBuilder();
         for (BasicBlock block : blocks.values()) {
@@ -811,6 +814,66 @@ public class IRGenerator extends SplcBaseVisitor<Void> {
         }
     }
 
+    private String expressionKey(String rhs) {
+        Matcher commutative = Pattern.compile("((?:add|mul|and|or|xor|icmp eq|icmp ne) i[0-9]+) ([^,]+), (.+)").matcher(rhs);
+        if (commutative.matches() && commutative.group(2).compareTo(commutative.group(3)) > 0)
+            return commutative.group(1) + " " + commutative.group(3) + ", " + commutative.group(2);
+        return rhs;
+    }
+
+    private void eliminateCommonExpressions(Map<String, BasicBlock> blocks, Map<String, String> aliases) {
+        rebuildPredecessors(blocks);
+        Map<String, Set<String>> domination = dominators(blocks);
+        List<BasicBlock> order = new ArrayList<>(blocks.values());
+        order.sort((a, b) -> Integer.compare(domination.get(a.name).size(), domination.get(b.name).size()));
+        Map<String, Map<String, String>> available = new LinkedHashMap<>();
+        for (BasicBlock block : order) {
+            String parent = null;
+            for (String name : domination.get(block.name)) {
+                if (name.equals(block.name)) continue;
+                if (parent == null || domination.get(name).size() > domination.get(parent).size()) parent = name;
+            }
+            Map<String, String> expressions = parent == null ? new LinkedHashMap<>()
+                    : new LinkedHashMap<>(available.get(parent));
+            List<String> kept = new ArrayList<>();
+            for (String line : block.lines) {
+                int equals = line.indexOf(" = ");
+                if (equals < 0) { kept.add(replaceValues(line, aliases)); continue; }
+                String name = line.substring(0, equals);
+                String rhs = replaceValues(line.substring(equals + 3), aliases);
+                String previous = reusable(rhs) ? expressions.putIfAbsent(expressionKey(rhs), name) : null;
+                if (previous != null) aliases.put(name, canonical(previous, aliases));
+                else kept.add(name + " = " + rhs);
+            }
+            block.lines = kept;
+            available.put(block.name, expressions);
+        }
+    }
+
+    private void reduceConstantMultiplication(java.util.Collection<BasicBlock> blocks) {
+        for (BasicBlock block : blocks) {
+            List<String> result = new ArrayList<>();
+            for (String line : block.lines) {
+                Matcher multiplication = Pattern.compile("(%[A-Za-z0-9_]+) = mul i32 ([^,]+), (.+)").matcher(line);
+                if (!multiplication.matches()) { result.add(line); continue; }
+                String x = multiplication.group(2);
+                Integer multiplier = constant(multiplication.group(3));
+                if (multiplier == null) {
+                    multiplier = constant(x);
+                    x = multiplication.group(3);
+                }
+                if (multiplier == null || multiplier < 3) { result.add(line); continue; }
+                long power = (long) multiplier - 1;
+                boolean subtract = false;
+                if ((power & (power - 1)) != 0) { power = (long) multiplier + 1; subtract = true; }
+                if ((power & (power - 1)) != 0) { result.add(line); continue; }
+                String shifted = appendInstruction(result, "shl i32 " + x + ", " + Long.numberOfTrailingZeros(power));
+                result.add(multiplication.group(1) + " = " + (subtract ? "sub" : "add") + " i32 " + shifted + ", " + x);
+            }
+            block.lines = result;
+        }
+    }
+
     private void lowerConstantDivision(java.util.Collection<BasicBlock> blocks) {
         for (BasicBlock block : blocks) {
             List<String> result = new ArrayList<>();
@@ -832,6 +895,9 @@ public class IRGenerator extends SplcBaseVisitor<Void> {
                 } else {
                     int shift = 31 + (64 - Long.numberOfLeadingZeros(magnitude - 1));
                     long multiplier = ((1L << shift) + magnitude - 1) / magnitude;
+                    int commonShift = Long.numberOfTrailingZeros(multiplier);
+                    multiplier >>= commonShift;
+                    shift -= commonShift;
                     String wide = appendInstruction(result, "sext i32 " + x + " to i64");
                     String product = appendInstruction(result, "mul i64 " + wide + ", " + multiplier);
                     String shifted = appendInstruction(result, "ashr i64 " + product + ", " + shift);
