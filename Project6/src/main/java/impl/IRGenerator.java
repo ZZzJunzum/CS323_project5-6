@@ -350,6 +350,7 @@ public class IRGenerator extends SplcBaseVisitor<Void> {
     private static final Pattern COMPARE = Pattern.compile("icmp (eq|ne|slt|sle|sgt|sge) i32 ([^,]+), (.+)");
     private static final Pattern EXTEND = Pattern.compile("zext i1 (.+) to i32");
     private int nextPhi;
+    private int nextOptimized;
 
     private static final class BasicBlock {
         final String name;
@@ -374,18 +375,25 @@ public class IRGenerator extends SplcBaseVisitor<Void> {
 
     private String optimize(String module) {
         StringBuilder output = new StringBuilder();
+        Map<String, InlineFunction> candidates = new LinkedHashMap<>();
         String[] lines = module.split("\n");
         for (int i = 0; i < lines.length; i++) {
             output.append(lines[i]).append('\n');
             if (!lines[i].startsWith("define ")) continue;
+            String header = lines[i];
             List<String> body = new ArrayList<>();
             while (!lines[++i].equals("}")) body.add(lines[i].trim());
-            output.append(optimizeFunction(body)).append("}\n");
+            nextOptimized = 0;
+            String optimized = optimizeFunction(body, false);
+            List<String> expanded = inlineCalls(optimized, candidates);
+            optimized = optimizeFunction(expanded, true);
+            registerInline(header, optimized, candidates);
+            output.append(optimized).append("}\n");
         }
         return output.toString();
     }
 
-    private String optimizeFunction(List<String> body) {
+    private String optimizeFunction(List<String> body, boolean finish) {
         Map<String, BasicBlock> blocks = new LinkedHashMap<>();
         Set<String> slots = new LinkedHashSet<>();
         Map<String, String> aliases = new LinkedHashMap<>();
@@ -441,6 +449,17 @@ public class IRGenerator extends SplcBaseVisitor<Void> {
             block.lines = lines;
         }
         simplify(blocks.values(), aliases);
+        cleanControlFlow(blocks);
+        simplify(blocks.values(), aliases);
+        hoistInvariants(blocks);
+        simplify(blocks.values(), aliases);
+        if (finish) {
+            lowerConstantDivision(blocks.values());
+            simplify(blocks.values(), aliases);
+            eliminateDead(blocks.values());
+            unrollLoops(blocks);
+            simplify(blocks.values(), aliases);
+        }
         eliminateDead(blocks.values());
         StringBuilder output = new StringBuilder();
         for (BasicBlock block : blocks.values()) {
@@ -559,7 +578,9 @@ public class IRGenerator extends SplcBaseVisitor<Void> {
     private boolean reusable(String rhs) {
         return rhs.startsWith("add ") || rhs.startsWith("sub ") || rhs.startsWith("mul ")
                 || rhs.startsWith("sdiv ") || rhs.startsWith("srem ") || rhs.startsWith("shl ")
-                || rhs.startsWith("icmp ") || rhs.startsWith("zext ") || rhs.startsWith("getelementptr ");
+                || rhs.startsWith("icmp ") || rhs.startsWith("zext ") || rhs.startsWith("getelementptr ")
+                || rhs.startsWith("sext ") || rhs.startsWith("trunc ") || rhs.startsWith("ashr ")
+                || rhs.startsWith("lshr ") || rhs.startsWith("and ") || rhs.startsWith("xor ");
     }
 
     private void simplify(java.util.Collection<BasicBlock> blocks, Map<String, String> aliases) {
@@ -575,16 +596,25 @@ public class IRGenerator extends SplcBaseVisitor<Void> {
             }
             for (BasicBlock block : blocks) {
                 Map<String, String> expressions = new LinkedHashMap<>();
+                Map<String, String> memory = new LinkedHashMap<>();
                 List<String> kept = new ArrayList<>();
                 for (String line : block.lines) {
                     int equals = line.indexOf(" = ");
                     if (equals < 0) {
-                        kept.add(replaceValues(line, aliases));
+                        String rewritten = replaceValues(line, aliases);
+                        if (rewritten.startsWith("store ")) {
+                            memory.clear();
+                            Matcher store = Pattern.compile("store (.+) ([^ ,]+), ptr (.+)").matcher(rewritten);
+                            if (store.matches()) memory.put(store.group(1) + ", ptr " + store.group(3), store.group(2));
+                        }
+                        kept.add(rewritten);
                         continue;
                     }
                     String name = line.substring(0, equals);
                     String rhs = replaceValues(line.substring(equals + 3), aliases);
                     String replacement = rhs.startsWith("phi ") ? trivialPhi(name, rhs) : null;
+                    if (rhs.startsWith("call ")) memory.clear();
+                    if (rhs.startsWith("load ")) replacement = memory.putIfAbsent(rhs.substring(5), name);
                     if (replacement == null) {
                         rhs = fold(rhs, booleans);
                         if (!rhs.contains(" ")) replacement = rhs;
@@ -597,6 +627,323 @@ public class IRGenerator extends SplcBaseVisitor<Void> {
                 block.lines = kept;
             }
         } while (changed);
+    }
+
+    private record InlineFunction(List<String> parameters, List<String> lines, String result) {}
+
+    private String optimizedName() { return "%p6opt" + nextOptimized++; }
+
+    private String appendInstruction(List<String> lines, String rhs) {
+        String name = optimizedName();
+        lines.add(name + " = " + rhs);
+        return name;
+    }
+
+    private void registerInline(String header, String body, Map<String, InlineFunction> candidates) {
+        Matcher signature = Pattern.compile("define i32 @([A-Za-z_][A-Za-z0-9_]*)\\((.*)\\) \\{").matcher(header);
+        if (!signature.matches()) return;
+        List<String> parameters = new ArrayList<>();
+        if (!signature.group(2).isEmpty()) for (String parameter : signature.group(2).split(", ")) {
+            Matcher match = Pattern.compile("(?:i32|ptr) (%arg[0-9]+)").matcher(parameter);
+            if (!match.matches()) return;
+            parameters.add(match.group(1));
+        }
+        List<String> statements = new ArrayList<>();
+        String result = null;
+        int labels = 0;
+        for (String original : body.split("\n")) {
+            String line = original.trim();
+            if (line.endsWith(":")) { labels++; continue; }
+            if (line.startsWith("ret i32 ")) { result = line.substring(8); continue; }
+            if (!line.contains(" = ") || line.contains(" = call ") || line.contains(" = alloca ")
+                    || line.contains(" = phi ")) return;
+            statements.add(line);
+        }
+        if (labels == 1 && statements.size() <= 24 && result != null)
+            candidates.put(signature.group(1), new InlineFunction(parameters, statements, result));
+    }
+
+    private List<String> inlineCalls(String body, Map<String, InlineFunction> candidates) {
+        List<String> result = new ArrayList<>();
+        Map<String, String> aliases = new LinkedHashMap<>();
+        int budget = 256;
+        for (String original : body.split("\n")) {
+            String line = original.trim();
+            Matcher call = Pattern.compile("(%[A-Za-z0-9_]+) = call i32 @([A-Za-z_][A-Za-z0-9_]*)\\((.*)\\)").matcher(line);
+            InlineFunction function = call.matches() ? candidates.get(call.group(2)) : null;
+            if (function == null || function.lines().size() > budget) { result.add(line); continue; }
+            String[] arguments = call.group(3).isEmpty() ? new String[0] : call.group(3).split(", ");
+            if (arguments.length != function.parameters().size()) { result.add(line); continue; }
+            Map<String, String> names = new LinkedHashMap<>();
+            for (int i = 0; i < arguments.length; i++)
+                names.put(function.parameters().get(i), arguments[i].substring(arguments[i].lastIndexOf(' ') + 1));
+            for (String instruction : function.lines())
+                names.put(instruction.substring(0, instruction.indexOf(" = ")), optimizedName());
+            for (String instruction : function.lines()) result.add(renameValues(instruction, names));
+            aliases.put(call.group(1), renameValues(function.result(), names));
+            budget -= function.lines().size();
+        }
+        List<String> rewritten = new ArrayList<>();
+        for (String line : result) rewritten.add(replaceValues(line, aliases));
+        return rewritten;
+    }
+
+    private List<String> successors(BasicBlock block) {
+        List<String> result = new ArrayList<>();
+        Matcher target = TARGET.matcher(block.lines.get(block.lines.size() - 1));
+        while (target.find()) if (!result.contains(target.group(1))) result.add(target.group(1));
+        return result;
+    }
+
+    private String renameValues(String text, Map<String, String> names) {
+        Matcher matcher = REGISTER.matcher(text);
+        StringBuilder output = new StringBuilder();
+        while (matcher.find()) matcher.appendReplacement(output, Matcher.quoteReplacement(names.getOrDefault(matcher.group(), matcher.group())));
+        matcher.appendTail(output);
+        return output.toString();
+    }
+
+    private void rebuildPredecessors(Map<String, BasicBlock> blocks) {
+        for (BasicBlock block : blocks.values()) block.predecessors.clear();
+        for (BasicBlock block : blocks.values()) for (String name : successors(block))
+            blocks.get(name).predecessors.add(block);
+    }
+
+    private void cleanControlFlow(Map<String, BasicBlock> blocks) {
+        for (BasicBlock block : blocks.values()) {
+            int last = block.lines.size() - 1;
+            Matcher branch = Pattern.compile("br i1 (true|false), label %([^,]+), label %(.+)").matcher(block.lines.get(last));
+            if (branch.matches()) block.lines.set(last, "br label %" + (branch.group(1).equals("true") ? branch.group(2) : branch.group(3)));
+        }
+        Set<String> reached = new LinkedHashSet<>();
+        Deque<String> work = new ArrayDeque<>();
+        work.push(blocks.keySet().iterator().next());
+        while (!work.isEmpty()) {
+            String name = work.pop();
+            if (reached.add(name)) for (String next : successors(blocks.get(name))) work.push(next);
+        }
+        blocks.keySet().retainAll(reached);
+        rebuildPredecessors(blocks);
+        for (BasicBlock block : blocks.values()) {
+            Set<String> predecessors = new HashSet<>();
+            for (BasicBlock predecessor : block.predecessors) predecessors.add(predecessor.name);
+            for (int i = 0; i < block.lines.size(); i++) {
+                String line = block.lines.get(i);
+                if (!line.contains(" = phi ")) continue;
+                List<String> inputs = new ArrayList<>();
+                Matcher input = INCOMING.matcher(line);
+                while (input.find()) if (predecessors.contains(input.group(2))) inputs.add(input.group());
+                block.lines.set(i, line.substring(0, line.indexOf('[')) + String.join(", ", inputs));
+            }
+        }
+    }
+
+    private Map<String, Set<String>> dominators(Map<String, BasicBlock> blocks) {
+        Map<String, Set<String>> result = new LinkedHashMap<>();
+        String entry = blocks.keySet().iterator().next();
+        for (String name : blocks.keySet())
+            result.put(name, name.equals(entry) ? new LinkedHashSet<>(List.of(entry)) : new LinkedHashSet<>(blocks.keySet()));
+        boolean changed;
+        do {
+            changed = false;
+            for (BasicBlock block : blocks.values()) {
+                if (block.name.equals(entry)) continue;
+                Set<String> set = new LinkedHashSet<>(blocks.keySet());
+                for (BasicBlock predecessor : block.predecessors) set.retainAll(result.get(predecessor.name));
+                set.add(block.name);
+                if (!set.equals(result.get(block.name))) { result.put(block.name, set); changed = true; }
+            }
+        } while (changed);
+        return result;
+    }
+
+    private void hoistInvariants(Map<String, BasicBlock> blocks) {
+        rebuildPredecessors(blocks);
+        Map<String, Set<String>> domination = dominators(blocks);
+        Map<String, Set<String>> loops = new LinkedHashMap<>();
+        for (BasicBlock latch : blocks.values()) for (String head : successors(latch)) {
+            if (!domination.get(latch.name).contains(head)) continue;
+            Set<String> loop = loops.computeIfAbsent(head, key -> new LinkedHashSet<>(List.of(head)));
+            Deque<BasicBlock> work = new ArrayDeque<>();
+            if (!latch.name.equals(head)) work.push(latch);
+            while (!work.isEmpty()) {
+                BasicBlock current = work.pop();
+                if (loop.add(current.name)) for (BasicBlock predecessor : current.predecessors)
+                    if (!predecessor.name.equals(head)) work.push(predecessor);
+            }
+        }
+        List<String> heads = new ArrayList<>(loops.keySet());
+        heads.sort((a, b) -> Integer.compare(loops.get(a).size(), loops.get(b).size()));
+        for (String head : heads) {
+            Set<String> loop = loops.get(head);
+            List<BasicBlock> outside = new ArrayList<>();
+            for (BasicBlock predecessor : blocks.get(head).predecessors)
+                if (!loop.contains(predecessor.name)) outside.add(predecessor);
+            if (outside.size() != 1 || !successors(outside.get(0)).equals(List.of(head))) continue;
+            BasicBlock preheader = outside.get(0);
+            Set<String> loopDefinitions = new HashSet<>();
+            for (String name : loop) for (String line : blocks.get(name).lines) {
+                int equals = line.indexOf(" = ");
+                if (equals >= 0) loopDefinitions.add(line.substring(0, equals));
+            }
+            boolean changed;
+            do {
+                changed = false;
+                for (String name : loop) {
+                    BasicBlock block = blocks.get(name);
+                    List<String> kept = new ArrayList<>();
+                    for (String line : block.lines) {
+                        int equals = line.indexOf(" = ");
+                        if (equals < 0) { kept.add(line); continue; }
+                        String rhs = line.substring(equals + 3);
+                        boolean invariant = reusable(rhs) && !rhs.startsWith("sdiv ") && !rhs.startsWith("srem ");
+                        Matcher use = REGISTER.matcher(rhs);
+                        while (use.find()) if (loopDefinitions.contains(use.group())) invariant = false;
+                        if (invariant) {
+                            preheader.lines.add(preheader.lines.size() - 1, line);
+                            loopDefinitions.remove(line.substring(0, equals));
+                            changed = true;
+                        } else kept.add(line);
+                    }
+                    block.lines = kept;
+                }
+            } while (changed);
+        }
+    }
+
+    private void lowerConstantDivision(java.util.Collection<BasicBlock> blocks) {
+        for (BasicBlock block : blocks) {
+            List<String> result = new ArrayList<>();
+            for (String line : block.lines) {
+                Matcher division = Pattern.compile("(%[A-Za-z0-9_]+) = (sdiv|srem) i32 ([^,]+), (-?[0-9]+)").matcher(line);
+                if (!division.matches()) { result.add(line); continue; }
+                Integer divisor = constant(division.group(4));
+                if (divisor == null || divisor == 0) { result.add(line); continue; }
+                String x = division.group(3);
+                long magnitude = Math.abs((long) divisor);
+                String quotient;
+                if (magnitude == 1) quotient = x;
+                else if ((magnitude & (magnitude - 1)) == 0) {
+                    int shift = Long.numberOfTrailingZeros(magnitude);
+                    String sign = appendInstruction(result, "ashr i32 " + x + ", 31");
+                    String bias = appendInstruction(result, "and i32 " + sign + ", " + (magnitude - 1));
+                    String adjusted = appendInstruction(result, "add i32 " + x + ", " + bias);
+                    quotient = appendInstruction(result, "ashr i32 " + adjusted + ", " + shift);
+                } else {
+                    int shift = 31 + (64 - Long.numberOfLeadingZeros(magnitude - 1));
+                    long multiplier = ((1L << shift) + magnitude - 1) / magnitude;
+                    String wide = appendInstruction(result, "sext i32 " + x + " to i64");
+                    String product = appendInstruction(result, "mul i64 " + wide + ", " + multiplier);
+                    String shifted = appendInstruction(result, "ashr i64 " + product + ", " + shift);
+                    String narrow = appendInstruction(result, "trunc i64 " + shifted + " to i32");
+                    String sign = appendInstruction(result, "lshr i32 " + x + ", 31");
+                    quotient = appendInstruction(result, "add i32 " + narrow + ", " + sign);
+                }
+                if (divisor < 0) quotient = appendInstruction(result, "sub i32 0, " + quotient);
+                if (division.group(2).equals("sdiv")) result.add(division.group(1) + " = add i32 " + quotient + ", 0");
+                else {
+                    String product = appendInstruction(result, "mul i32 " + quotient + ", " + divisor);
+                    result.add(division.group(1) + " = sub i32 " + x + ", " + product);
+                }
+            }
+            block.lines = result;
+        }
+    }
+
+    private void unrollLoops(Map<String, BasicBlock> blocks) {
+        rebuildPredecessors(blocks);
+        List<BasicBlock> original = new ArrayList<>(blocks.values());
+        for (BasicBlock header : original) {
+            if (header.predecessors.size() != 2) continue;
+            Matcher branch = Pattern.compile("br i1 (%[A-Za-z0-9_]+), label %([^,]+), label %(.+)")
+                    .matcher(header.lines.get(header.lines.size() - 1));
+            if (!branch.matches()) continue;
+            BasicBlock body = blocks.get(branch.group(2));
+            if (body == header || body.predecessors.size() != 1 || !successors(body).equals(List.of(header.name))) continue;
+            BasicBlock preheader = header.predecessors.get(0) == body ? header.predecessors.get(1) : header.predecessors.get(0);
+            if (!header.predecessors.contains(body) || !successors(preheader).equals(List.of(header.name))) continue;
+            if (body.lines.size() > 100) continue;
+            Map<String, String> initial = new LinkedHashMap<>(), next = new LinkedHashMap<>();
+            String comparison = null;
+            boolean eligible = true;
+            for (int i = 0; i < header.lines.size() - 1; i++) {
+                String line = header.lines.get(i);
+                if (line.contains(" = phi i32 ")) {
+                    String name = line.substring(0, line.indexOf(" = "));
+                    Matcher input = INCOMING.matcher(line);
+                    while (input.find()) {
+                        if (input.group(2).equals(preheader.name)) initial.put(name, input.group(1));
+                        if (input.group(2).equals(body.name)) next.put(name, input.group(1));
+                    }
+                    if (!initial.containsKey(name) || !next.containsKey(name)) eligible = false;
+                } else if (line.startsWith(branch.group(1) + " = icmp ")) comparison = line.substring(line.indexOf(" = ") + 3);
+                else eligible = false;
+            }
+            if (!eligible || comparison == null) continue;
+            Matcher condition = COMPARE.matcher(comparison);
+            if (!condition.matches()) continue;
+            String predicate = condition.group(1), induction = condition.group(2), limit = condition.group(3);
+            if (!initial.containsKey(induction) || initial.containsKey(limit)) continue;
+            String update = null;
+            Set<String> bodyDefinitions = new HashSet<>();
+            for (String line : body.lines) {
+                int equals = line.indexOf(" = ");
+                if (equals >= 0) bodyDefinitions.add(line.substring(0, equals));
+                if (line.startsWith(next.get(induction) + " = ")) update = line.substring(line.indexOf(" = ") + 3);
+            }
+            if (bodyDefinitions.contains(limit) || update == null) continue;
+            Matcher addition = BINARY.matcher(update);
+            if (!addition.matches() || !addition.group(2).equals(induction)) continue;
+            Integer step = constant(addition.group(3));
+            if (step == null) continue;
+            if (addition.group(1).equals("sub")) step = -step;
+            else if (!addition.group(1).equals("add")) continue;
+            if (!((step > 0 && (predicate.equals("slt") || predicate.equals("sle")))
+                    || (step < 0 && (predicate.equals("sgt") || predicate.equals("sge"))))) continue;
+            BasicBlock fastHeader = new BasicBlock("p6u" + nextOptimized++);
+            BasicBlock fastBody = new BasicBlock("p6u" + nextOptimized++);
+            Map<String, String> fastNames = new LinkedHashMap<>();
+            for (String name : initial.keySet()) fastNames.put(name, optimizedName());
+            Map<String, String> state = new LinkedHashMap<>(fastNames);
+            int factor = 4;
+            for (int iteration = 0; iteration < factor; iteration++) {
+                Map<String, String> names = new LinkedHashMap<>(state);
+                for (String line : body.lines) {
+                    int equals = line.indexOf(" = ");
+                    if (equals >= 0) names.put(line.substring(0, equals), optimizedName());
+                }
+                for (int i = 0; i < body.lines.size() - 1; i++) fastBody.lines.add(renameValues(body.lines.get(i), names));
+                state = new LinkedHashMap<>();
+                for (String name : initial.keySet()) state.put(name, renameValues(next.get(name), names));
+            }
+            fastBody.lines.add("br label %" + fastHeader.name);
+            for (String name : initial.keySet()) fastHeader.lines.add(fastNames.get(name) + " = phi i32 [ "
+                    + initial.get(name) + ", %" + preheader.name + " ], [ " + state.get(name) + ", %" + fastBody.name + " ]");
+            String wideIndex = appendInstruction(fastHeader.lines, "sext i32 " + fastNames.get(induction) + " to i64");
+            String finalIndex = appendInstruction(fastHeader.lines, "add i64 " + wideIndex + ", " + ((long) (factor - 1) * step));
+            String wideLimit = appendInstruction(fastHeader.lines, "sext i32 " + limit + " to i64");
+            String guard = appendInstruction(fastHeader.lines, "icmp " + predicate + " i64 " + finalIndex + ", " + wideLimit);
+            fastHeader.lines.add("br i1 " + guard + ", label %" + fastBody.name + ", label %" + header.name);
+            preheader.lines.set(preheader.lines.size() - 1, "br label %" + fastHeader.name);
+            for (int i = 0; i < header.lines.size(); i++) {
+                String line = header.lines.get(i);
+                if (!line.contains(" = phi i32 ")) continue;
+                String name = line.substring(0, line.indexOf(" = "));
+                header.lines.set(i, name + " = phi i32 [ " + fastNames.get(name) + ", %" + fastHeader.name
+                        + " ], [ " + next.get(name) + ", %" + body.name + " ]");
+            }
+            Map<String, BasicBlock> ordered = new LinkedHashMap<>();
+            for (BasicBlock block : blocks.values()) {
+                if (block == header) {
+                    ordered.put(fastHeader.name, fastHeader);
+                    ordered.put(fastBody.name, fastBody);
+                }
+                ordered.put(block.name, block);
+            }
+            blocks.clear();
+            blocks.putAll(ordered);
+            rebuildPredecessors(blocks);
+        }
     }
 
     private void addUses(String text, Set<String> live, Deque<String> work) {
