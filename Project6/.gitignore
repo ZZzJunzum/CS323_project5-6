@@ -1,0 +1,6 @@
+/target/
+/project.jar
+/submission.zip
+__pycache__/
+*.pyc
+*.class
