@@ -1,0 +1,1079 @@
+% !TeX program = xelatex
+% Project 6 / V10. Run XeLaTeX twice. The diagrams and the full index live here.
+% The links point to immutable Java sources, even after the main branch moves.
+\documentclass[UTF8,a4paper,fontset=fandol,zihao=-4]{ctexart}
+\usepackage[top=22mm,bottom=22mm,left=18mm,right=18mm,headheight=15pt,headsep=12pt,footskip=29pt]{geometry}
+\usepackage{fontspec,fancyhdr,fancyvrb,tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\usepackage[unicode,colorlinks=true,linkcolor=Lagoon,urlcolor=Lagoon,bookmarksopen=false,pdfstartview=FitH]{hyperref}
+\setmainfont{texgyreheros-regular.otf}[BoldFont=texgyreheros-bold.otf]
+\setsansfont{texgyreheros-regular.otf}[BoldFont=texgyreheros-bold.otf]
+\setmonofont{Inconsolatazi4-Regular.otf}[BoldFont=Inconsolatazi4-Bold.otf]
+% Prefer a pair of static Noto Sans SC fonts for searchable Chinese text.
+% A stock CTeX installation can use the bundled Fandol fonts instead.
+\IfFileExists{C:/Windows/Fonts/Noto Sans SC Bold (TrueType).otf}{%
+  \setCJKfamilyfont{guide}{Noto Sans SC (TrueType).otf}[
+    Path=C:/Windows/Fonts/,BoldFont={Noto Sans SC Bold (TrueType).otf}]%
+}{%
+  \IfFontExistsTF{NotoSansSC-Bold}{%
+    \setCJKfamilyfont{guide}{NotoSansSC-Regular}[BoldFont=NotoSansSC-Bold]%
+  }{%
+    \setCJKfamilyfont{guide}{FandolHei-Regular.otf}[BoldFont=FandolHei-Bold.otf]%
+  }%
+}
+\renewcommand{\CJKfamilydefault}{guide}
+\renewcommand{\CJKrmdefault}{guide}
+\renewcommand{\CJKsfdefault}{guide}
+\renewcommand{\CJKttdefault}{guide}
+\definecolor{Ink}{HTML}{122F46}
+\definecolor{Body}{HTML}{223C50}
+\definecolor{Quiet}{HTML}{516B7D}
+\definecolor{Lagoon}{HTML}{006E68}
+\definecolor{Pale}{HTML}{E4F3EF}
+\definecolor{Blue}{HTML}{285784}
+\definecolor{Ice}{HTML}{EBF2F8}
+\definecolor{Amber}{HTML}{985017}
+\definecolor{Sand}{HTML}{FBF0E0}
+\definecolor{Edge}{HTML}{CEDCE3}
+\definecolor{Mist}{HTML}{F3F7F9}
+\hypersetup{pdftitle={SPL 编译器架构与方法索引 | CS323 Project 6 · V10},
+ pdfauthor={CS323 Project 6},pdfsubject={从语法树到优化后的 LLVM IR},
+ pdfkeywords={SPL, V10, LLVM IR, SSA, Project 6, Java}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0pt}
+\setlength{\fboxsep}{0pt}
+\linespread{1}
+\hyphenpenalty=10000\exhyphenpenalty=10000\emergencystretch=15pt
+\raggedbottom
+\newcommand{\sizeat}[2]{\fontsize{#1pt}{#2pt}\selectfont}
+\def\Rev{e645bb60081a5f9bea03398b6a6a5fe41988c72d}
+\def\Root{https://github.com/ZZzJunzum/CS323_project5-6}
+\def\Source{\Root/blob/\Rev/Project6/src/main/java}
+\newcommand{\cde}[1]{{\ttfamily\color{Blue}#1}}
+\newcommand{\boldkey}[1]{{\bfseries\color{Ink}#1}}
+\newcommand{\pg}[2]{\hyperlink{p#1}{#2}}
+\newcommand{\go}[2]{\pg{#1}{\ttfamily\bfseries #2}}
+\newcommand{\folio}{\ifnum\value{page}<10 0\fi\thepage}
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\fancyhead[L]{\sizeat{9}{11}\bfseries\color{Ink}CS323\quad\textcolor{Lagoon}{/}\quad PROJECT 6\quad\textcolor{Lagoon}{V10}}
+\fancyhead[R]{\sizeat{9}{11}\pg{2}{文件目录}\quad\textcolor{Edge}{|}\quad\pg{3}{优化流程}\quad\textcolor{Edge}{|}\quad\pg{9}{方法索引}}
+\fancyfoot[L]{\sizeat{8.6}{10}\color{Quiet}SPL\enspace / \enspace LLVM IR\qquad\href{\Root/tree/\Rev/Project6}{\ttfamily e645bb6}}
+\fancyfoot[R]{\sizeat{9}{11}\color{Quiet}\runningmark\qquad\textcolor{Ink}{\bfseries\folio}\, / \,36}
+\def\runningmark{编译器架构}
+\newcommand{\startpage}[4]{%
+  \clearpage\color{Body}\gdef\runningmark{#3}%
+  \noindent\hypertarget{p#1}{}\pdfbookmark[1]{#4}{b#1}%
+  {\color{Lagoon}\bfseries\sizeat{9}{12}#2}\hfill{\color{Quiet}\sizeat{9}{12}#3}\par
+  \vspace{3pt}{\color{Ink}\bfseries\sizeat{23}{30}#4\par}\vspace{6pt}%
+  \sizeat{11}{18}}
+\newcommand{\lead}[1]{{\sizeat{11.2}{18.4}\color{Body}#1\par}\vspace{11pt}}
+\newcommand{\sub}[1]{\par\vspace{11pt}{\bfseries\color{Ink}\sizeat{14.3}{19}#1\par}\vspace{4pt}}
+\newcommand{\detail}[2]{\par\vspace{5pt}\noindent{\color{Lagoon}\bfseries #1}\hspace{0.85em}#2\par}
+\newcommand{\takeaway}[2]{\par\vfill\noindent\textcolor{Edge}{\rule{\linewidth}{.68pt}}\par\vspace{2pt}%
+  \noindent\begin{minipage}[t]{.136\linewidth}\sizeat{10}{15}\bfseries\color{Lagoon}#1\end{minipage}%
+  \begin{minipage}[t]{.864\linewidth}\sizeat{10.3}{15.8}\color{Body}#2\end{minipage}\par\kern2pt}
+\newcommand{\hint}[1]{{\sizeat{9.35}{14}\color{Quiet}#1\par}}
+\newcommand{\diagram}[1]{\par\centerline{\begin{tikzpicture}[x=1mm,y=1mm,>={Stealth[length=2.0mm,width=1.55mm]}]#1\end{tikzpicture}}\par}
+\tikzset{stage/.style={fill=Ice,rounded corners=2pt,inner sep=0pt,outer sep=0pt,minimum height=12mm,align=center,font=\sizeat{10.5}{14}\bfseries,text=Ink},
+ done/.style={stage,fill=Pale,text=Lagoon},test/.style={stage,fill=Sand,text=Amber},
+ deep/.style={stage,fill=Ink,text=white},arr/.style={draw=Quiet,line width=.82pt,->,rounded corners=3pt},
+ lab/.style={align=left,font=\sizeat{9.4}{13.5},text=Body,inner sep=0pt},
+ minor/.style={font=\sizeat{8.9}{11},text=Quiet,fill=white,inner sep=1.4pt},
+ code/.style={font=\ttfamily\bfseries\sizeat{10.4}{13}}}
+\newcommand{\diritem}[4]{\noindent\hbox to \linewidth{\hbox to 146pt{\pg{#1}{\ttfamily\bfseries\sizeat{11}{13}#2.java}\hfil}%
+  \hbox to 299pt{\sizeat{10.35}{13}\color{Body}#3\hfil}\hfil\pg{#1}{\bfseries\sizeat{10}{13}#4}}%
+  \par\vspace{5.1pt}{\color{Edge}\hrule height .35pt}\vspace{6.5pt}}
+\newcommand{\codehead}[1]{\par\noindent\colorbox{Ice}{\hbox to \linewidth{\hskip7pt\vrule width0pt height15.5pt depth6.3pt\bfseries\color{Blue}\sizeat{10}{12}#1\hfil}}\par}
+\newcommand{\codefont}{\sizeat{10.5}{14.4}}
+\DefineVerbatimEnvironment{SourceCode}{Verbatim}{fontsize=\codefont,xleftmargin=6pt}
+% Each row links to one explicit Java declaration. Keep overloads separate.
+\newdimen\rowht
+\newcommand{\RefPage}[8]{%
+  \clearpage\color{Body}\gdef\runningmark{#2.java}\gdef\javafile{#3}%
+  \noindent\hypertarget{p#1}{}\pdfbookmark[1]{#2.java · #5}{b#1}%
+  {\color{Lagoon}\bfseries\sizeat{9.5}{12}方法索引\quad / \quad\href{\Source/#3}{\ttfamily\sizeat{11.5}{12}#2.java}}%
+  \hfill{\color{Quiet}\sizeat{9}{12}#4}\par
+  \vspace{3pt}{\color{Ink}\bfseries\sizeat{20}{25}#5\par}\vspace{5pt}%
+  \noindent\begin{minipage}[t][43pt][t]{\linewidth}\color{Body}\sizeat{10.6}{16.2}#6\end{minipage}\par
+  \vspace{5pt}\gdef\endnote{#7}\rowht=#8pt\relax
+  \noindent\colorbox{Ink}{\hbox to \linewidth{\color{white}\sizeat{9}{11}\bfseries
+  \vrule width0pt height14pt depth6pt\hskip7pt\hbox to 32pt{行\hfil}\hbox to 166pt{类型或方法\hfil}用途\hfil}}\par\nointerlineskip}
+\newcommand{\gitline}[3]{\href{\Source/\javafile\#L#1-L#2}{#3}}
+\newcommand{\referenceRow}[6]{%
+  \nointerlineskip\hbox{\colorbox{#1}{\vbox to \rowht{\vss
+    \hbox to \linewidth{\hskip7pt\hbox to 32pt{\color{Quiet}\ttfamily\sizeat{9}{10}#2\hfil}%
+      \hbox to 166pt{\gitline{#2}{#3}{#4#5}\hfil}\sizeat{9.85}{12}\color{Body}#6\hfil}%
+    \vss}}}\nointerlineskip{\color{Edge}\hrule height .3pt}}
+\newcommand{\Member}[4]{\referenceRow{white}{#1}{#2}{\ttfamily\sizeat{10.4}{12}\color{Lagoon}}{#3()}{#4}}
+\newcommand{\Ctor}[4]{\referenceRow{white}{#1}{#2}{\ttfamily\sizeat{10.1}{12}\color{Amber}}{new #3()}{#4}}
+\newcommand{\Data}[4]{\referenceRow{Mist}{#1}{#2}{\ttfamily\sizeat{10.1}{12}\color{Blue}}{record #3}{#4}}
+\newcommand{\Owner}[5]{\referenceRow{Pale}{#1}{#2}{\bfseries\ttfamily\sizeat{10.5}{12}\color{Ink}}{#3 #4}{\bfseries #5}}
+\newcommand{\More}[1]{\nointerlineskip\hbox{\colorbox{Pale}{\vbox to \rowht{\vss\hbox to \linewidth{\hskip39pt\color{Ink}\bfseries\ttfamily\sizeat{10.4}{12}class #1\enspace {\normalfont\sizeat{9.7}{11}（续）}\hfil}\vss}}}\nointerlineskip}
+\newcommand{\RefEnd}{\takeaway{阅读提示}{\endnote}}
+\begin{document}
+
+% 1. End-to-end compilation and the two modes of delivery.
+\startpage{1}{ARCHITECTURE\quad / \quad 01}{编译全景}{SPL 编译器架构与方法索引}
+\lead{Project 6 的输入是一份 SPL 程序。编译器先沿语法树写出 LLVM 中间表示（IR），再分析数据和跳转关系，改写整份 IR。课程驱动可以直接打印结果，也可以把它编译成可执行程序。}
+\diagram{
+  \node[deep,minimum width=62mm,code] (a) at (32,0) {Main.main};
+  \node[stage,minimum width=62mm,code] (b) at (32,-20) {Main.translate};
+  \node[stage,minimum width=62mm,code] (c) at (32,-40) {IRGenerator.generate};
+  \node[done,minimum width=62mm,code] (d) at (32,-60) {Optimizer.optimize};
+  \foreach \a/\b in {a/b,b/c,c/d} \draw[arr] (\a.south)--(\b.north);
+  \node[lab,anchor=west,text width=98mm] at (73,0) {\boldkey{读取源码}\quad 单文件模式读入指定文件，批量评测模式从标准输入中拆出源码和多组输入。};
+  \node[lab,anchor=west,text width=98mm] at (73,-20) {\boldkey{构造语法树}\quad SplLexer 切分词法单元，Splc 从 program 规则开始解析，得到 ProgramContext。};
+  \node[lab,anchor=west,text width=98mm] at (73,-40) {\boldkey{生成初始 IR}\quad 访问器查找名字和类型，把表达式写成指令，把条件与循环写成有标签的基本块。};
+  \node[lab,anchor=west,text width=98mm] at (73,-60) {\boldkey{优化模块}\quad 逐个处理函数，化简分支和调用，再处理循环与算术。将最终文本经 generate 返回给驱动。};
+  \draw[Edge,dashed] (68,5)--(68,-66);
+  \node[stage,minimum width=62mm,minimum height=18mm] (e) at (32,-88) {\texttt{--emit-ir}\\打印优化后的 IR};
+  \node[done,minimum width=99mm,minimum height=18mm] (f) at (122,-88) {\texttt{--run-spl}\quad 或无参数评测\\校验 IR、编译、链接并运行};
+  \draw[arr] (d.south)--(e.north);
+  \draw[arr] (32,-72.5) -| (f.north);
+  \fill[Quiet] (32,-72.5) circle (.62mm);
+}
+\sub{与 Project 5 的衔接}
+\boldkey{前端仍然沿着语法树工作。} 例如处理 \cde{while} 时，访问器生成测试块、循环体和出口。V10 用 \cde{branchOn} 将循环条件中的短路逻辑直接接到相应目标块。见\pg{10}{第 10 页}。
+\detail{新增的交接点}{\cde{visit(tree)} 完成后，\cde{generate} 把 IR 文本、临时值编号和结构体表交给优化器。优化器把文本拆成基本块，改写块内指令和跳转，再拼成文本返回。}
+\detail{分析与改写}{分析先回答“这次读取会得到哪个值”“这个下标有多大”。改写再使用这些结论，决定能否删除读取、合并分支或并行计算。}
+\detail{运行时的边界}{默认情况下，\cde{opt-19} 只负责校验。随后 \cde{clang-19 -O0} 将 IR 和 \cde{runtime/runtime.c} 一起编译链接。本文讨论的改写发生在 Java 实现中。}
+\takeaway{阅读路径}{\pg{2}{第 2 页按文件检索}，\pg{3}{第 3 页看两轮调度}，\pg{4}{第 4 至 7 页跟踪具体变化}，\pg{8}{第 8 页复现样例}。后半部分按源码文件列出类型与方法。}
+
+% 2. Compact navigation by source file.
+\startpage{2}{NAVIGATION\quad / \quad 02}{源码地图}{按问题找到源码}
+\lead{点击文件名或页码进入对应章节。每页顶部可以回到这里。方法索引中的名称链接到 GitHub 上的 V10 声明，行号以提交 \href{\Root/commit/\Rev}{\texttt{e645bb6}} 为准。}
+\noindent\colorbox{Ink}{\hbox to\linewidth{\color{white}\vrule width0pt height15pt depth6.5pt\sizeat{10}{12}\bfseries\hskip6pt\hbox to 140pt{Java 文件\hfil}从这个问题开始\hfil 页码\hskip5pt}}\par\vspace{5pt}
+\diritem{9}{Main}{驱动怎样解析命令、调用编译器并运行程序？}{09}
+\diritem{10}{IRGenerator}{语法树如何变成带变量地址和标签的 IR？}{10}
+\diritem{11}{IR}{基本块、合流值、区间和循环如何表示？}{11}
+\diritem{12}{Optimizer}{两轮如何衔接，SsaBuilder 如何提升局部变量？}{12}
+\diritem{13}{CallOptimizer}{何时内联、生成特化副本或缓存递归结果？}{13–14}
+\diritem{15}{ControlFlow}{跳转怎样化简，哪次计算或读取可以复用？}{15–16}
+\diritem{17}{BranchOptimizer}{哪些分支可以合并，哪些读取可以提前？}{17–18}
+\diritem{19}{RangeAnalysis}{如何推导数值界限、数组布局和存储位宽？}{19–20}
+\diritem{21}{LoopOptimizer}{怎样识别循环，选择展开或专门的改写？}{21–22}
+\diritem{23}{Vectorizer}{如何把多次迭代组合成多通道操作？}{23–24}
+\diritem{25}{WinnerReuse}{重复扫描的极值或累计结果能否增量更新？}{25–26}
+\diritem{27}{Recurrences}{怎样组合多步递推，保留需要的中间值？}{27–29}
+\diritem{30}{CycleReduction}{如何识别重复状态并跳过完整周期？}{30–32}
+\diritem{33}{Arithmetic}{哪些整数除余和乘法可以降低计算成本？}{33–34}
+\diritem{35}{LoopRotation}{怎样调整循环入口，并安全地分批查找？}{35–36}
+\sub{按例子阅读}
+\pg{4}{04\enspace 加法与局部变量}\hfill\pg{5}{05\enspace 分支合流}\hfill\pg{6}{06\enspace 循环选择}\hfill\pg{7}{07\enspace 向量安全}\hfill\pg{8}{08\enspace 类关系与复现}\par
+\sub{如何读方法索引}
+\detail{覆盖范围}{课程入口 \cde{Main.java} 加上 \cde{impl/} 的 14 个文件，共 43 个顶层类型。计入内部及局部声明，共有 49 个类、67 个 record、425 个显式方法和 41 个显式构造器。}
+\detail{记号}{浅绿色行开始一个类型，浅灰色行列出仅保存数据的 record。方法名统一省略参数，\textcolor{Amber}{\texttt{new}} 标明构造器，同名重载按行号区分。}
+\takeaway{范围说明}{索引只统计手写 Java 源码。ANTLR 生成类、继承成员、隐式构造器和编译器生成的 record 访问器均未计入。}
+
+% 3. Actual module-level and function-level order in Optimizer.
+\startpage{3}{PIPELINE\quad / \quad 03}{优化调度}{为什么同一个函数要处理两轮}
+\lead{\go{12}{Optimizer.optimize} 以模块为单位维护信息。遇到一条 \cde{define}，它提取函数体，先把代码整理成容易识别的形式，再改写调用。第二轮依据变化后的代码重新建图。}
+\diagram{
+  \node[deep,minimum width=168mm,minimum height=12mm] (top) at (85,0) {模块预处理\quad 记录全局数组范围、扫描信息和矩阵布局};
+  \node[stage,minimum width=73mm,minimum height=15mm] (a) at (37,-21) {准备函数体\\\texttt{L59–61}};
+  \node[done,minimum width=73mm,minimum height=15mm] (b) at (37,-44) {第一轮\quad \texttt{finish = false}\\\texttt{L62}};
+  \node[test,minimum width=73mm,minimum height=15mm] (c) at (37,-67) {改写调用点\\\texttt{L63–70}};
+  \node[done,minimum width=73mm,minimum height=15mm] (d) at (37,-90) {第二轮\quad \texttt{finish = true}\\\texttt{L72}};
+  \node[stage,minimum width=73mm,minimum height=15mm] (e) at (37,-113) {写回当前函数\\\texttt{L73–75}};
+  \foreach \x/\y in {a/b,b/c,c/d,d/e} \draw[arr] (\x.south)--(\y.north);
+  \draw[arr] (37,-6)--(a.north);
+  \node[lab,text width=86mm,anchor=west] at (83,-21) {先拆分符合条件的结构体数组和聚合存储，再尝试把全局访问局部化。};
+  \node[lab,text width=86mm,anchor=west] at (83,-44) {建控制流图，将局部变量转为单赋值形式（SSA）。简化分支、复用值后输出函数体。};
+  \node[lab,text width=86mm,anchor=west] at (83,-67) {尝试内联、按常量参数特化，登记候选，把适合的尾递归改成循环，按需展开递归末端。};
+  \node[lab,text width=86mm,anchor=west] at (83,-90) {重新建图和 SSA 化。简化分支后加入循环与算术改写，再复用值、清理控制流并输出文本。};
+  \node[lab,text width=86mm,anchor=west] at (83,-113) {按需加入递归缓存，登记可内联的短循环函数，写入模块。随后继续扫描下一个函数。};
+}
+\sub{两轮之间，哪些信息还有效}
+同一次模块翻译会复用已登记的内联候选和调用信息。每次进入 \cde{optimizeFunction} 都重新创建基本块表、值替换表和区间表。例如，内联会带入新的临时值，尾递归改写会增加回边，原来的前驱关系可能已经失效。
+\detail{为什么先简化}{短函数去掉局部变量的反复读写后，更容易满足内联条件。内联后，调用者可以直接看到参数参与的表达式，第二轮便能对它继续化简。}
+\detail{模块收尾}{特化副本只执行第二轮函数优化。优化器汇总各个函数的结果，按需追加辅助定义、缓存表和幂函数实现，再由 \cde{CompactStorage.apply} 统一调整存储。}
+\takeaway{定位代码}{\go{12}{Optimizer.java} 第 38 行是模块入口，第 92 行是函数入口。沿第 62、72 行的两次调用阅读，可以看清哪些步骤共享，哪些只在第二轮启用。}
+
+% 4. The instruction lists below are the actual entry blocks of the same program.
+\startpage{4}{EXAMPLE\quad / \quad 04}{局部变量}{一次加法，为什么从 14 条指令变成 5 条}
+\lead{这段程序读入两个整数，求和后写出结果。左列是访问结束时的初始 IR，右列是最终 IR。两边都省略相同的外部声明、函数头、入口标签与闭合大括号。}
+\codehead{SPL\qquad 源程序}
+\begin{SourceCode}
+int main0() {
+    int a = read();    int b = read();
+    int result;
+    result = a + b;
+    write(result);
+    return 0;
+}
+\end{SourceCode}
+\begin{minipage}[t]{.479\linewidth}
+\codehead{初始 IR\hfill 14 条指令\hspace{8pt}}
+\begin{SourceCode}
+%v0 = alloca i32
+%v2 = alloca i32
+%v4 = alloca i32
+%v1 = call i32 @read()
+store i32 %v1, ptr %v0
+%v3 = call i32 @read()
+store i32 %v3, ptr %v2
+%v5 = load i32, ptr %v0
+%v6 = load i32, ptr %v2
+%v7 = add i32 %v5, %v6
+store i32 %v7, ptr %v4
+%v8 = load i32, ptr %v4
+%v9 = call i32 @write(i32 %v8)
+ret i32 0
+\end{SourceCode}
+\end{minipage}\hfill
+\begin{minipage}[t]{.479\linewidth}
+\codehead{优化后 IR\hfill 5 条指令\hspace{8pt}}
+\begin{SourceCode}
+%v1 = call i32 @read()
+%v3 = call i32 @read()
+%v7 = add i32 %v1, %v3
+%v9 = call i32 @write(i32 %v7)
+ret i32 0
+\end{SourceCode}
+\vspace{4pt}
+\codehead{被替换的读取结果\quad / \quad aliases}
+\diagram{
+  \foreach \t/\u/\desc/\y in {5/1/a/0,6/3/b/-10,8/7/result/-20}{
+    \node[lab,code,anchor=west] at (3,\y) {\%v\t};
+    \draw[arr] (19,\y)--(33,\y);
+    \node[lab,code,anchor=west,text=Lagoon] at (39,\y) {\%v\u};
+    \node[lab,anchor=east] at (76,\y) {\texttt{\desc}};
+  }
+}
+\end{minipage}
+\sub{跟踪第一条被删除的读取}
+\detail{生成}{\go{10}{IRGenerator} 为变量 \cde{a} 分配栈槽 \cde{\%v0}，把读入值 \cde{\%v1} 存进去。处理加法时，Java 方法 \cde{load} 看到的是地址，因而发出一条 LLVM 的 \cde{load}。}
+\detail{分析}{\go{12}{SsaBuilder.build} 按指令顺序记录每个局部整型槽的当前值。读取 \cde{\%v0} 时，最近一次写入仍然是 \cde{\%v1}，于是把 \cde{\%v5} 的替换关系记进 \cde{aliases}。}
+\detail{改写}{\go{15}{ControlFlow.simplify} 沿替换表重写使用点。加法直接使用两次输入的返回值，\cde{write} 直接使用加法的结果。两次输入、一次输出及其顺序都保留下来。}
+\takeaway{核对数量}{三个局部变量各省去一次分配、一次写入和一次读取，共去掉 9 条指令。这里统计的是函数体中的静态指令数，不能由此推算实际加速倍数。}
+
+% 5. Branch and merge. The branch labels and the registers come from 04-join.
+\startpage{5}{EXAMPLE\quad / \quad 05}{控制流与 SSA}{两个分支给同一个变量赋值}
+\lead{基本块是一段按顺序执行、以跳转或返回结尾的指令。把块作为节点，把可能的跳转作为边，就得到控制流图（CFG）。下面的 \cde{y} 在两个前驱块中有不同的值。}
+\codehead{SPL\qquad 从输入决定输出}
+\begin{SourceCode}
+int main0() {
+    int x = read();    int y;
+    if (x) { y = 1; } else { y = 2; }
+    write(y);
+    return 0;
+}
+\end{SourceCode}
+\diagram{
+  \node[deep,minimum width=66mm] (root) at (85,0) {\texttt{entry}\quad 判断 \texttt{x != 0}};
+  \node[stage,minimum width=57mm] (l) at (39,-24) {\texttt{b0}\quad 记录 \texttt{y = 1}};
+  \node[stage,minimum width=57mm] (r) at (131,-24) {\texttt{b1}\quad 记录 \texttt{y = 2}};
+  \node[done,minimum width=114mm,minimum height=17mm] (j) at (85,-50) {\texttt{b2}\quad 按到达这里的前驱选值\\\texttt{\%p6phi0 = phi i32 [ 1, \%b0 ], [ 2, \%b1 ]}};
+  \draw[arr] (root.west) -| (l.north) node[minor,pos=.76,left=2pt]{真};
+  \draw[arr] (root.east) -| (r.north) node[minor,pos=.76,right=2pt]{假};
+  \draw[arr] (l.south)--(39,-41.5);
+  \draw[arr] (r.south)--(131,-41.5);
+}
+\sub{从前驱关系得到唯一的值名}
+静态单赋值形式（SSA）让每个结果名只有一处定义。\go{12}{SsaBuilder.entryValue} 在 \cde{b2} 入口发现需要 \cde{y}，便沿两个前驱找到 1 和 2。它先登记一个 \cde{Phi} 的名字，再递归寻找输入，遇到循环回边时就可以复用该名字。
+\sub{合流什么时候可以改成选择}
+这个例子的候选值都是常量。\go{17}{BranchOptimizer} 可以把两个分支合成一条 \cde{select}，输出只剩下一个基本块。其中 \cde{\%v4} 是输入和零比较的结果。
+\begin{SourceCode}
+%v4 = icmp ne i32 %v1, 0
+%p6phi0 = select i1 %v4, i32 1, i32 2
+%v6 = call i32 @write(i32 %p6phi0)
+\end{SourceCode}
+\takeaway{安全边界}{若把真分支换成 \cde{y = read()}，假分支仍写 2，就不能把这次输入提到条件之前。否则输入为零时，程序也会多读一次。}
+
+% 6. Loop paths are alternatives, with independent legality checks.
+\startpage{6}{LOOPS\quad / \quad 06}{循环优化}{一个循环有哪些可选路径}
+\lead{\go{12}{Optimizer.optimizeLoops} 先整理条件与前驱，收集下标、数组元素和出口值的范围。部分整除、周期或扫描模式会先单独处理，随后才进入下面的通用循环变换。}
+\diagram{
+  \node[deep,minimum width=168mm] (h) at (85,0) {\texttt{LoopOptimizer.transformLoops}\quad 从循环头找前驱、回边、初值与步长};
+  \node[stage,minimum width=168mm,minimum height=16mm] (s) at (85,-22) {第一次扫描\quad \texttt{sink = true}\\先看标量写入，尝试 SparseResult 或 RepeatCells};
+  \node[done,minimum width=168mm,minimum height=16mm] (g) at (85,-45) {第二次扫描\quad \texttt{sink = false}\\按循环形状尝试增量归约、极值复用和小循环完全展开};
+  \draw[arr] (h.south)--(s.north);
+  \draw[arr] (s.south)--(g.north);
+  \node[stage,minimum width=78mm,minimum height=23mm] (v) at (40,-77) {步长为正一或负一\\尝试直接求解、向量化\\或拆分周期性数组访问};
+  \node[test,minimum width=78mm,minimum height=23mm] (u) at (130,-77) {符合展开条件的剩余循环\\复制标量循环体，计算新的步长\\并保留处理尾数的路径};
+  \draw[arr] (85,-53)--(85,-59)-|(v.north);
+  \draw[arr] (85,-59)-|(u.north);
+  \fill[Quiet] (85,-59) circle (.62mm);
+  \node[lab,anchor=north west,text width=77mm] at (2,-93) {\boldkey{匹配成功}\quad 采用相应的变换并重建前驱。若单位步长下的尝试均未命中，仍有机会走标量展开。};
+  \node[lab,anchor=north west,text width=77mm] at (92,-93) {\boldkey{进一步检查}\quad 在特定条件下，周期分析或递推分析还可以利用已有的展开路径，跨过整批重复计算。};
+}
+\sub{从代码判断哪些变换能生效}
+\detail{入口条件}{循环头要能识别出比较、条件跳转和迭代更新。\cde{IR.Loop} 保存前置块、循环头、循环体、初值表、更新表、下标和界限。识别失败就跳过该候选。}
+\detail{次数与开销}{\go{22}{SmallLoops} 要求次数可知且至多 16 次，还要检查代码量。普通标量展开默认取 4。对满足特定步长条件的短循环体，若含除余或调用取 8，其他可取 16。}
+\detail{正确性}{看见相同的循环语法并不足以决定能否并行。下一页展示固定位置读取与连续写入相遇时，为什么需要一条单步执行的路径。}
+\takeaway{两层开关}{\cde{finish} 区分两轮函数优化。\cde{sink} 区分第二轮内部两次循环扫描。图中列出主要选择，每条路径都有自己的适用条件。}
+
+% 7. Schematic example of the guards in Vectorizer.broadcastUpdate.
+\startpage{7}{EXAMPLE\quad / \quad 07}{向量化与内存}{一次处理 16 个数，为什么还要保留单步}
+\lead{用下面的循环示意 \go{23}{Vectorizer.broadcastUpdate} 的检查。假定 \cde{k} 固定，数组 \cde{b} 与写入区间互不干扰，其他访问条件已经满足。现在只考虑 \cde{a[k]} 会不会被本组写回改变。}
+\codehead{SPL\qquad 固定位置读取，连续位置写回}
+\begin{SourceCode}
+while (j < n) {
+    a[j] = a[k] + b[j];
+    j = j + 1;
+}
+\end{SourceCode}
+\sub{假设 k 为 6，还有足够的元素}
+\diagram{
+  \foreach \i in {0,...,15}{
+    \pgfmathtruncatemacro{\j}{4+\i}
+    \pgfmathtruncatemacro{\k}{7+\i}
+    \fill[Ice] ({31+8.65*\i},0) rectangle ++(8.1,-9);
+    \fill[Pale] ({31+8.65*\i},-16) rectangle ++(8.1,-9);
+    \ifnum\i=2 \fill[Amber] ({31+8.65*\i},0) rectangle ++(8.1,-9);\fi
+    \node[font=\ttfamily\bfseries\sizeat{9.7}{11},text=Ink] at ({35.05+8.65*\i},-4.5) {\ifnum\i=2 \textcolor{white}{\j}\else\j\fi};
+    \node[font=\ttfamily\bfseries\sizeat{9.7}{11},text=Lagoon] at ({35.05+8.65*\i},-20.5) {\k};
+  }
+  \node[lab,anchor=west,text=Amber] at (0,-4.5) {\texttt{j = 4}\\本组会写 6};
+  \node[lab,anchor=west,text=Lagoon] at (0,-20.5) {\texttt{j = 7}\\已越过 6};
+}
+\vspace{6pt}
+从下标 4 开始时，若把旧的 \cde{a[6]} 复制到全部通道，从下标 7 起就会读到过时的值。因此依次单步处理 4、5、6，每次都重新检查。到 7 时，可以重新读出 \cde{a[6]}，一次处理下标 7 至 22。
+\sub{生成的代码在运行时怎样选路}
+\diagram{
+  \node[deep,minimum width=76mm] (a) at (39,0) {剩余至少 16 项且通过入口检查？};
+  \node[stage,minimum width=75mm] (b) at (132,0) {从当前下标进入原标量循环};
+  \node[test,minimum width=76mm] (c) at (39,-22) {固定地址落在本组写入区内？};
+  \node[done,minimum width=75mm] (d) at (132,-22) {重读固定值，执行四组四通道运算};
+  \node[stage,minimum width=76mm] (e) at (39,-44) {执行原循环体一次，下标加 1};
+  \node[stage,minimum width=75mm] (f) at (132,-44) {下标加 16};
+  \draw[arr] (a.east)--(b.west) node[minor,midway]{否};
+  \draw[arr] (a.south)--(c.north) node[minor,midway]{是};
+  \draw[arr] (c.east)--(d.west) node[minor,midway]{否};
+  \draw[arr] (c.south)--(e.north) node[minor,midway]{是};
+  \draw[arr] (d.south)--(f.north);
+  \draw[Quiet,line width=.82pt,rounded corners=3pt] (e.south)--(39,-56)--(132,-56)--(f.south);
+  \draw[arr] (85,-56)--(85,-62);
+  \node[lab,anchor=north] at (85,-63.5) {合并新下标。数量足够就再次检查重叠，否则回到原循环收尾。};
+}
+\takeaway{定位代码}{\cde{Vectorizer.java} 第 659 行。一个 i32 占 4 字节，本组覆盖 64 字节。代码把固定地址减去本组首地址，再用 \cde{icmp ult i64} 检查差值是否小于 64。}
+
+% 8. Object relationships and a reproducible public example.
+\startpage{8}{SOURCE GUIDE\quad / \quad 08}{类关系与复现}{类之间怎样传递信息}
+\lead{\go{10}{IRGenerator} 的成员保存翻译中的名字、类型和标签。每生成一个模块，它就创建一个 \go{12}{Optimizer}。多个优化类接收这个对象，通过它访问共享信息、生成唯一的值名。}
+\diagram{
+  \node[deep,minimum width=87mm,minimum height=14mm] (opt) at (85,0) {\texttt{Optimizer}\quad 持有模块级上下文};
+  \node[stage,minimum width=53mm,minimum height=26mm] (x) at (27,-33) {调用与存储\\\texttt{CallOptimizer}\\\texttt{CallSpecializer}};
+  \node[stage,minimum width=53mm,minimum height=26mm] (y) at (85,-33) {控制流与分析\\\texttt{ControlFlow}\\\texttt{BranchOptimizer}\\\texttt{RangeAnalysis}};
+  \node[stage,minimum width=53mm,minimum height=26mm] (z) at (143,-33) {循环与算术\\\texttt{LoopOptimizer}\\\texttt{Arithmetic}\\\texttt{LoopRotation}};
+  \draw[arr] (opt.south)--(y.north);
+  \draw[arr] (85,-13.5)-|(x.north);
+  \draw[arr] (85,-13.5)-|(z.north);
+  \fill[Quiet] (85,-13.5) circle (.62mm);
+  \node[done,minimum width=169mm,minimum height=17mm] (ir) at (85,-67) {共同使用 \texttt{IR} 中的类型和工具\\\texttt{Type}\qquad \texttt{BasicBlock}\qquad \texttt{Phi}\qquad \texttt{Span}\qquad \texttt{Loop}\qquad \texttt{Winner}};
+  \foreach \p in {27,85,143} \draw[arr,dashed] (\p,-46)--(\p,-58.5);
+}
+\vspace{5pt}
+\hint{实线表示调度，虚线指向共用的 IR 类型。中间三组按职责排列，执行顺序见\pg{3}{第 3 页}。}
+\detail{以循环为例}{\cde{RangeAnalysis} 推导下标范围。\cde{LoopOptimizer} 把循环整理成 \cde{IR.Loop}，交给 \cde{Vectorizer} 尝试向量化。递推、周期和极值复用分别由 \cde{Recurrences}、\cde{CycleReduction} 和 \cde{WinnerReuse} 处理。}
+\sub{用仓库公开样例跟踪结果}
+在配好 JDK 17、ANTLR 4.13.2、Make、Python 3 和 LLVM/Clang 19 的 Linux 环境中，从仓库根目录执行。若 ANTLR 的路径不同，请使用本机的 JAR 路径。
+\begin{SourceCode}
+cd Project6
+export ANTLR_JAR=/usr/local/share/antlr/antlr.jar
+make test
+CP="target/project.jar:$ANTLR_JAR"
+java -cp "$CP" Main --emit-ir examples/sample.spl > sample.ll
+java -cp "$CP" Main --run-spl examples/sample.spl < examples/sample.stdin
+\end{SourceCode}
+\detail{对照输出}{样例读入 \cde{1000000} 和 \cde{7}，预期输出为 \cde{52386}。打开 \cde{sample.ll} 可以查看最终 IR。若要对照初始版本，可在 \cde{IRGenerator.generate} 调用优化器前查看 \cde{ir.toString()}。}
+\takeaway{继续阅读}{\pg{9}{下一页进入方法索引}。构建脚本从语法文件生成 ANTLR 类。课程打包脚本只收集 \cde{Splc.g4} 和 \cde{impl/} 下的 Java 文件，文档不进入提交包。}
+
+% 9 / Main.java
+\RefPage{9}{Main}{Main.java}{文件 01 / 15}{从命令行到程序输出}{Main 是课程固定入口。它读入源码，交给 ANTLR 和 IRGenerator，再根据命令行参数选择输出 IR、运行单例或批量评测。}{同一份源码有多组输入时，judge 只编译一次，之后为每组输入分别启动程序。}{24.11}
+\Owner{13}{246}{class}{Main}{分派运行模式，连接翻译、编译与执行。}
+\Member{234}{245}{main}{按参数选择输出 IR、单例运行或批量评测。}
+\Member{25}{34}{translate}{构建词法器和解析器，把语法树交给生成器。}
+\Member{80}{82}{isMarker}{识别用例协议保留的分隔行。}
+\Member{85}{103}{readCase}{解析同一份源码及其多组标准输入。}
+\Member{105}{115}{readableStdout}{检查换行和保留标记，过滤格式异常的输出。}
+\Member{117}{124}{printResults}{按课程协议打印每一组运行结果。}
+\Member{128}{147}{process}{运行子进程，限制时间并分别读取两路输出。}
+\Member{149}{176}{compile}{写出 IR，按配置校验并调用 Clang 链接运行库。}
+\Member{178}{185}{cleanup}{结束后清理临时工作目录。}
+\Member{187}{221}{judge}{编译一次，逐组运行，区分编译和运行错误。}
+\Member{223}{232}{runOne}{读入单个 SPL 文件，编译后运行并转发输出。}
+\Data{84}{84}{TestCase}{打包一份源码和它对应的多组输入。}
+\Data{126}{126}{Proc}{保存进程退出码、标准输出和错误输出。}
+\Owner{18}{23}{class}{StrictErrors}{将 ANTLR 诊断转换成中止解析的异常。}
+\Member{19}{22}{syntaxError}{附带行号、列号和错误原文抛出异常。}
+\Owner{37}{78}{class}{Lines}{按行读取课程用例协议，维护当前位置。}
+\Ctor{40}{47}{Lines}{检查长度与换行格式，创建行数组。}
+\Member{48}{52}{next}{读取下一行，拒绝意外结束。}
+\Member{53}{57}{expect}{确认下一行等于预期标记。}
+\Member{58}{73}{until}{累积文本直至指定标记，同时检查长度上限。}
+\Member{74}{77}{finish}{确认结束标记后没有额外数据。}
+\RefEnd
+
+% 10 / impl/IRGenerator.java
+\RefPage{10}{IRGenerator}{impl/IRGenerator.java}{文件 02 / 15}{从语法树写出初始 IR}{访问器维护类型表和作用域，用 Value 表示表达式的结果。遍历完成后，Optimizer 接收整个模块，继续处理函数与调用。}{调用 Java 的 load 时，只有拿到地址才会发出 LLVM 的 load 指令。已有计算结果可以直接复用。}{15.97}
+\Owner{9}{347}{class}{IRGenerator}{负责 SPL 到 LLVM IR 的翻译及优化入口。}
+\Member{25}{43}{generate}{重置状态、登记内置函数并启动翻译和优化。}
+\Member{23}{23}{emit}{在模块缓冲区末尾追加一行。}
+\Member{45}{47}{type}{解析 int 或已登记的结构体类型。}
+\Member{49}{54}{declaredType}{从最内层向外构造多维数组类型。}
+\Member{56}{56}{temporary}{分配新的 \%v 临时值名。}
+\Member{57}{57}{label}{分配新的基本块标签。}
+\Member{59}{63}{instruction}{给有返回值的指令分配名字并写入 IR。}
+\Member{65}{69}{start}{开始新块，重置终结标记。}
+\Member{71}{74}{jump}{发出无条件跳转并终结当前块。}
+\Member{76}{79}{branch}{发出以 i1 为条件的双向跳转。}
+\Member{81}{85}{allocate}{暂存 alloca，稍后统一放进函数入口。}
+\Member{87}{90}{load}{仅在操作数表示地址时读取内存。}
+\Member{92}{95}{store}{取得右值并写入目标地址。}
+\Member{97}{102}{address}{为缺少地址的值分配临时存储。}
+\Member{104}{110}{resolve}{从当前作用域向外查找标识符。}
+\Member{112}{115}{truth}{将整数与零比较，得到 i1 条件。}
+\Member{117}{119}{integerBoolean}{把 i1 零扩展为 SPL 的整数 0 或 1。}
+\Member{121}{124}{visitProgram}{依次访问所有顶层定义。}
+\Member{126}{140}{visitStructDef}{记录结构体字段与顺序，写出类型定义。}
+\Member{142}{150}{visitGlobalVarDef}{创建零初始化全局变量并登记地址。}
+\Member{152}{186}{visitFunctionDef}{处理函数签名、形参、函数体与入口分配。}
+\Member{188}{193}{statements}{遍历语句，在当前块终结时停止。}
+\Member{195}{200}{visitBlock}{进入和退出局部作用域。}
+\Member{202}{208}{visitLocalVarDef}{分配变量并处理可选的初始化表达式。}
+\Member{210}{215}{visitReturnStatement}{取得返回值，发出 ret 并结束当前块。}
+\Member{217}{229}{branchOn}{递归处理括号和短路条件，直接跳向目标块。}
+\Member{231}{245}{visitIfStatement}{生成条件、真假分支及汇合点。}
+\Member{247}{259}{visitWhileStatement}{生成测试、循环体和退出块，按需补回边。}
+\Member{261}{264}{visitExpression}{处理独立表达式语句，保留求值产生的效果。}
+\Member{266}{346}{expression}{递归求值，处理调用、索引、赋值和运算。}
+\Data{20}{20}{Function}{表示返回类型及有序形参类型列表。}
+\Data{21}{21}{Value}{保存类型、操作数及其是否为地址。}
+\RefEnd
+
+% 11 / impl/IR.java
+\RefPage{11}{IR}{impl/IR.java}{文件 03 / 15}{共享的表示与控制流工具}{IR 提供整个优化器共用的数据结构和静态工具。基本块保存指令文本，匹配规则从文本中识别操作数、标签和指令种类。}{修改跳转时，除了重建前驱，还需同步修正 phi 的来源块。rebuildPredecessors 只更新前驱表。}{16.48}
+\Owner{7}{197}{class}{IR}{集中定义共享类型、指令模式和图操作。}
+\Ctor{8}{8}{IR}{私有构造器，阻止创建工具类实例。}
+\Member{47}{49}{terminator}{取出基本块的最后一条指令。}
+\Member{51}{57}{safeArithmetic}{检查算术指令能否提前，特别检查除数。}
+\Member{59}{63}{edgeValue}{从 phi 文本取出指定前驱对应的值。}
+\Member{68}{72}{constant}{尝试把十进制操作数解释为整数常量。}
+\Member{74}{79}{successors}{从终结指令提取后继块并去重。}
+\Member{81}{87}{renameValues}{按映射替换完整的寄存器标识符。}
+\Member{89}{93}{rebuildPredecessors}{清空旧前驱，再从所有后继关系反推前驱。}
+\Member{95}{112}{dominators}{对各前驱的支配集合求交，迭代到稳定。}
+\Member{188}{195}{reusable}{判断操作码是否属于可复用的表达式集合。}
+\Data{10}{10}{Field}{表示结构体中的字段名和类型。}
+\Data{11}{11}{Type}{描述 LLVM 类型、数组元素和结构体字段。}
+\Owner{22}{30}{class}{BasicBlock}{保存指令、前驱、入口值、末次赋值和 phi。}
+\Ctor{29}{29}{BasicBlock}{以标签名初始化基本块。}
+\Owner{32}{41}{class}{Phi}{用前驱名到操作数的映射表示一个合流值。}
+\Ctor{35}{35}{Phi}{设置待定义的结果名。}
+\Member{36}{40}{render}{把各条输入边序列化为 phi i32 指令。}
+\Owner{114}{161}{record}{Span}{表示有符号整数可能落入的闭区间。}
+\Member{117}{119}{of}{构造区间，超出 i32 可表示范围时退回全域。}
+\Member{120}{123}{get}{查找已知范围，常量直接得到单点区间。}
+\Member{124}{124}{union}{取覆盖两组可能值的最小闭区间。}
+\Member{125}{125}{magnitude}{返回两个端点中更大的绝对值。}
+\Member{126}{129}{product}{根据四个端点乘积保守估计乘法范围。}
+\Member{130}{160}{infer}{推导算术、phi、select 和零扩展的区间。}
+\Owner{163}{168}{record}{Loop}{记录前置块、循环头、循环体及归纳变量。}
+\Member{165}{165}{start}{从初值表查找循环起始下标。}
+\Member{166}{166}{instructions}{取出循环体中除终结指令外的指令。}
+\Member{167}{167}{condition}{取得循环头用于条件跳转的比较结果名。}
+\Owner{179}{185}{record}{Winner}{记录极值、位置、比较方向与相等时的选择。}
+\Member{180}{180}{includes}{判断变量是否为所跟踪的值或位置。}
+\Member{181}{184}{startPosition}{按扫描方向和相等规则选择初始位置。}
+\RefEnd
+
+% 12 / impl/Optimizer.java
+\RefPage{12}{Optimizer}{impl/Optimizer.java}{文件 04 / 15}{两轮优化的调度中心}{一个 Optimizer 对应一次模块翻译。它在函数之间保留可内联候选与只读信息，在每次函数优化开始时重新整理基本块和临时分析结果。}{从第 62、72 行观察两次调用。第一轮的文本会被内联等操作改变，第二轮需要依据新的跳转关系重新分析。}{32.00}
+\Owner{8}{272}{class}{Optimizer}{组织模块级信息、函数内变换和辅助定义。}
+\Ctor{11}{14}{Optimizer}{接收前端的寄存器计数器和结构体表。}
+\Member{16}{16}{temporary}{延续前端的 \%v 编号。}
+\Member{38}{90}{optimize}{提取函数体，串接两轮优化并装配整个模块。}
+\Member{92}{105}{optimizeFunction}{根据 finish 开关选择当前轮次的处理阶段。}
+\Member{107}{132}{simplifyBranches}{反复化简表达式、条件跳转和已知读取。}
+\Member{134}{175}{optimizeLoops}{准备范围信息，调度循环识别和结构变换。}
+\Member{177}{208}{lowerArithmetic}{结合区间降低除余及常量运算的代价。}
+\Member{210}{222}{reuseValues}{删除重复表达式，转发可证明有效的读取。}
+\Member{224}{253}{finishControlFlow}{整理循环与跳转，清理冗余块和临时结果。}
+\Member{255}{262}{render}{将有序基本块与指令行拼回函数体文本。}
+\Member{264}{264}{fresh}{分配独立的 \%p6opt 优化临时名。}
+\Member{266}{270}{emit}{创建临时名，向目标指令列表写入右侧表达式。}
+\Owner{275}{348}{class}{SsaBuilder}{将可提升的局部 i32 栈槽转成 SSA 值。}
+\Member{278}{328}{build}{建块、连边、记录槽赋值并生成替换关系。}
+\Member{330}{346}{entryValue}{沿前驱递归求入口值，提前登记 phi 防止环递归。}
+\RefEnd
+
+% 13 / impl/CallOptimizer.java
+\RefPage{13}{CallOptimizer}{impl/CallOptimizer.java}{文件 05 / 15　·　第 1 / 2 页}{拆分存储、内联与常量实参}{先把能独立处理的存储拆开，再选择合适的函数体替换调用点。遇到有用的常量参数，可以保留调用形式并生成专门的函数版本。}{候选表按模块遍历顺序累积。内联只对已登记且符合限制的函数生效，常量特化也有代码大小与副本数限制。}{21.18}
+\Owner{8}{466}{class}{CallOptimizer}{准备可优化的存储形式，处理调用及幂运算。}
+\Ctor{10}{10}{CallOptimizer}{连接模块上下文与临时值分配器。}
+\Member{17}{80}{splitRecordArrays}{将符合条件的结构体数组按字段拆分。}
+\Member{82}{124}{splitAggregates}{将可独立寻址的聚合对象拆成较小存储。}
+\Member{126}{173}{loopifyTailCalls}{识别尾部自调用，改写成参数更新和回边。}
+\Member{175}{205}{localizeGlobals}{将可安全局部化的全局整数访问转入局部槽。}
+\Member{207}{228}{powerHelper}{生成保留给未展开幂调用的二进制幂函数。}
+\Member{230}{267}{variablePower}{按指数范围和底数性质处理可变指数。}
+\Member{269}{302}{expandPowers}{识别幂函数调用并展开适合的计算。}
+\Member{310}{343}{registerShortLoop}{保存可在调用点插入的小循环函数。}
+\Member{345}{412}{insertShortLoops}{在预算允许的调用点插入已登记的循环。}
+\Member{416}{439}{registerInline}{分析函数签名与函数体，登记内联候选。}
+\Member{441}{464}{inlineCalls}{绑定实参、重命名临时值并展开合适的调用。}
+\Data{18}{18}{Stream}{记录数组形状与各字段拆分后的存储。}
+\Data{19}{19}{Item}{保存一个数组元素的基址和下标。}
+\Data{306}{307}{InnerLoop}{保存短循环的形参、状态、测试及返回方案。}
+\Data{414}{414}{InlineFunction}{保存待内联的参数、指令序列和返回值。}
+\Owner{468}{525}{class}{CallSpecializer}{按常量实参复用或生成特化函数。}
+\Ctor{479}{479}{CallSpecializer}{连接标量调用分析，供新副本继承信息。}
+\Member{481}{481}{generated}{枚举后续需要写回模块的函数副本。}
+\Member{483}{495}{register}{登记函数模板以及有特化价值的形参。}
+\Member{497}{524}{rewrite}{提取常量参数，查找或创建副本并改写调用。}
+\Data{472}{472}{Template}{保存形参签名、函数体和可特化参数集合。}
+\Data{473}{473}{Key}{用函数名与常量实参映射唯一标识副本。}
+\Data{474}{474}{Copy}{保存新符号、函数头、函数体及编号起点。}
+\RefEnd
+
+% 14 / impl/CallOptimizer.java
+\RefPage{14}{CallOptimizer}{impl/CallOptimizer.java}{文件 05 / 15　·　第 2 / 2 页}{调用依赖、递归展开与缓存}{调用分析先判断函数会读写什么。对于接近递归出口的调用，可以展开少量计算。对可复用的子问题，还可以缓存结果。}{相同参数不足以保证结果可复用。函数可能读取被改写的全局变量或参数指向的内存，调用分析也要检查这些依赖。}{15.97}
+\Owner{527}{789}{class}{ScalarCalls}{为其他优化提供纯调用、读依赖和复用信息。}
+\Member{535}{539}{target}{从可分析的调用指令提取目标函数名。}
+\Member{541}{543}{accepts}{判断调用是否属于已知纯函数。}
+\Member{545}{550}{copy}{让特化副本继承已有的函数分类。}
+\Member{552}{567}{memorySummary}{汇总被调函数涉及的内存读取。}
+\Member{569}{572}{readOnly}{判断当前调用是否只读已知对象。}
+\Member{574}{588}{stable}{检查相关内存是否可能被循环中的写入改变。}
+\Member{590}{624}{register}{从函数体登记纯度、循环和可复用区域。}
+\Member{691}{691}{definitions}{返回已生成的辅助函数和数据定义。}
+\Member{693}{726}{reuse}{依据实参区间决定是否改用查表封装。}
+\Member{728}{788}{declare}{为受限的参数空间生成结果表和访问函数。}
+\Owner{627}{682}{record}{Region}{记录可复用代码区域的边界和输出。}
+\Member{628}{681}{find}{从函数体中定位可拆出的计算区域。}
+\Owner{684}{686}{record}{Site}{描述调用点和一维或二维参数范围。}
+\Member{685}{685}{count}{计算结果表所需的元素数量。}
+\Owner{791}{1046}{class}{LeafCalls}{对可识别的递归末端展开少量计算。}
+\Ctor{795}{795}{LeafCalls}{接入优化器上下文。}
+\Member{797}{807}{scalar}{检查一段基例代码是否只有合适的标量计算。}
+\Member{809}{830}{inlineTree}{递归复制有限深度的调用树并替换参数。}
+\Member{832}{878}{levels}{推导递归步进，构造分层展开的代码。}
+\Member{882}{916}{childArguments}{为每个子调用建立新的形参与实参映射。}
+\Member{918}{973}{terminalCalls}{处理带指针参数的递归终止调用模式。}
+\Member{975}{1045}{expand}{识别基例与递归分支，选择可行的展开路径。}
+\Owner{1049}{1403}{class}{RecursionCache}{给合适的递归树和重复循环加入结果缓存。}
+\Member{1055}{1095}{eligible}{核对函数体形状、自调用和副作用条件。}
+\Member{1097}{1100}{reusableTree}{判断当前递归树是否符合缓存条件与预算。}
+\Member{1102}{1122}{instrument}{选择缓存策略，改写函数入口和返回路径。}
+\Member{1124}{1175}{lookup}{生成索引、实参核验和命中时的返回逻辑。}
+\Member{1177}{1190}{remember}{将实参及计算结果写入缓存条目。}
+\Member{1192}{1249}{outline}{尝试提取符合条件的循环以便复用。}
+\Member{1251}{1260}{translated}{检查变量是否为原值或相差一个小常量。}
+\Member{1262}{1400}{cacheLoop}{为符合限制的模运算循环生成复用路径。}
+\Member{1402}{1402}{definitions}{输出本模块需要的缓存定义。}
+\RefEnd
+
+% 15 / impl/ControlFlow.java
+\RefPage{15}{ControlFlow}{impl/ControlFlow.java}{文件 06 / 15　·　第 1 / 2 页}{沿控制流化简指令}{一条指令发生变化后，后续指令可能继续简化。simplify 会更新替换表并重复扫描，直到这一轮没有新的改写。}{控制流图并非固定不变。删掉一条跳转，可能让原本有两个输入的 phi 只剩一个有效值，继而触发下一轮替换。}{27.96}
+\Owner{8}{625}{class}{ControlFlow}{维护值替换，清理控制流和冗余表达式。}
+\Ctor{10}{10}{ControlFlow}{取得生成临时值和访问分析器的上下文。}
+\Member{12}{76}{groupLoadedSums}{重新组合由多个读取值形成的同类求和链。}
+\Member{78}{82}{canonical}{沿替换表查到值的最终代表。}
+\Member{84}{90}{replaceValues}{将指令引用替换为当前有效的值名。}
+\Member{92}{102}{trivialPhi}{判断 phi 能否折叠为唯一的有效输入。}
+\Member{104}{159}{fold}{折叠常量运算并化简冗余的布尔转换。}
+\Member{161}{208}{simplify}{传播替换关系并反复化简直到稳定。}
+\Member{210}{322}{threadStops}{在可判定的路径上直接转向停止分支。}
+\Member{324}{392}{specializeEntry}{根据某条入口边上的已知值简化首次测试。}
+\Member{394}{436}{fusePhiEdges}{合并连续的 phi 汇合边并改写来源。}
+\Member{438}{465}{cleanControlFlow}{清理冗余跳转与不可保留的控制流结构。}
+\Member{467}{485}{firstSuccessor}{利用入口已知值推断首次会走的后继。}
+\Member{487}{556}{hoistInvariants}{在安全时将循环不变量移到循环外部。}
+\Member{558}{563}{expressionKey}{为可比较表达式生成规范化的键。}
+\Member{565}{593}{eliminateCommonExpressions}{复用已经计算过且仍可用的表达式。}
+\Member{595}{598}{addUses}{收集一条指令引用的值名。}
+\Member{600}{624}{eliminateDead}{从必须保留的操作追踪依赖并移除死指令。}
+\Data{19}{19}{Sum}{表示求和链中的运算符、起点和当前项。}
+\RefEnd
+
+% 16 / impl/ControlFlow.java
+\RefPage{16}{ControlFlow}{impl/ControlFlow.java}{文件 06 / 15　·　第 2 / 2 页}{跟踪读写与循环存储}{不同指针名可能指向同一个位置。MemoryFlow 检查基址、偏移和沿途写入，LoopStorage 再判断某个内存值能否通过回边携带。}{两个数组形参可能指向同一片内存。无法证明地址分离时，后来的写入可能让先前加载的值失效。}{26.55}
+\Owner{628}{867}{class}{MemoryFlow}{分析地址关系和读取可复用的到达值。}
+\Ctor{731}{745}{MemoryFlow}{收集地址来源、对象和相对位置关系。}
+\Member{641}{661}{inside}{从已知下标计算形式判断访问范围。}
+\Member{663}{694}{prefixOnly}{检查消费者是否只读取已写好的前缀。}
+\Member{696}{729}{appendStore}{当无用尾部不可见时简化条件追加写。}
+\Member{747}{750}{root}{沿基址映射回溯到根对象。}
+\Member{752}{761}{separate}{利用偏移或独立对象证明两个地址分离。}
+\Member{763}{765}{object}{判断根指针是否代表一个已知对象。}
+\Member{767}{801}{reachingValue}{在可能覆盖读取的位置之前寻找可用值。}
+\Member{803}{823}{across}{沿控制流跨块传递已知的内存值。}
+\Member{825}{866}{forward}{转发可确认未被破坏的读取结果。}
+\Data{634}{634}{Pick}{记录经条件选择的两个候选地址。}
+\Data{635}{635}{Location}{用基址和相对下标标识存储位置。}
+\Owner{869}{1009}{class}{LoopStorage}{将合法的循环内存更新提升为循环携带值。}
+\Ctor{874}{878}{LoopStorage}{保存基本块、入口和内存分析结果。}
+\Member{883}{895}{shortLimit}{检查循环界是否满足短循环条件。}
+\Member{897}{905}{guarded}{未进入有效路径时选择安全的临时槽。}
+\Member{907}{1008}{promote}{检查读写依赖，生成入口值、phi 和写回。}
+\Data{880}{880}{Access}{描述一条读写指令及其指针和操作数。}
+\Data{881}{881}{Plan}{将可能提升的一次读取与一次写入配对。}
+\RefEnd
+
+% 17 / impl/BranchOptimizer.java
+\RefPage{17}{BranchOptimizer}{impl/BranchOptimizer.java}{文件 07 / 15　·　第 1 / 2 页}{把安全的分支改成值选择}{合并分支前要判断原来只在一侧执行的操作能否提前。这里既处理两边计算不同值的情形，也处理只在一边写回的情形。}{select 会选择已有的值。如果某个候选值必须通过 read() 取得，提前执行这次输入就会改变行为。}{23.05}
+\Owner{8}{652}{class}{BranchOptimizer}{分析分支形状，合并条件计算和受控访存。}
+\Ctor{10}{10}{BranchOptimizer}{连接优化上下文及临时值生成器。}
+\Member{125}{129}{reset}{清空上一轮使用的临时槽和初始化信息。}
+\Member{12}{21}{speculatable}{判断某个分支中的操作能否无条件执行。}
+\Member{23}{55}{guardedArithmetic}{为可提前的算术添加必要的操作数保护。}
+\Member{57}{66}{absorb}{把后继指令并入当前块并修正 phi 来源。}
+\Member{68}{84}{knownMemory}{更新当前块中仍可用的已知内存值。}
+\Member{86}{93}{forwardLoads}{沿单前驱路径传播可替换的加载结果。}
+\Member{95}{112}{factorBranchPrefix}{提取两个分支开头可共享的指令。}
+\Member{114}{118}{storeSuffix}{统计终结指令前连续的整数写入。}
+\Member{131}{143}{sinkStores}{在不改变依赖时把写入移向块尾。}
+\Member{145}{177}{coalesceReads}{先选择安全地址，再合并两侧的读取。}
+\Member{179}{218}{mergeReadUpdate}{识别一侧读取并更新、另一侧空闲的分支。}
+\Member{220}{257}{frequentUpdate}{根据比较和取余模式估计更新是否常发生。}
+\Member{259}{297}{conditionalUpdate}{对合适的条件更新选择真实或临时目标。}
+\Member{299}{366}{mergeGuardedWrite}{合并受条件保护且能安全执行的写入。}
+\Member{368}{383}{flattenLogic}{在右侧可提前执行时化简短路逻辑。}
+\Member{385}{452}{collapseBranches}{驱动分支形状匹配、变换和汇合修复。}
+\Member{456}{491}{groupedSteps}{合并影响同一状态的条件增减链。}
+\Member{493}{550}{conditionalSteps}{改写条件步进，减少跨迭代的串行依赖。}
+\Member{552}{613}{padUpdates}{为适合的局部数组扩展并初始化额外单元。}
+\Member{615}{650}{colocateScratch}{将临时写入位置与合适的数组存储合并。}
+\Data{454}{454}{Increment}{表示条件、分支方向、加减符号和步长。}
+\RefEnd
+
+% 18 / impl/BranchOptimizer.java
+\RefPage{18}{BranchOptimizer}{impl/BranchOptimizer.java}{文件 07 / 15　·　第 2 / 2 页}{判断读取能否提前}{ProvenRead 借助先前合法的访问证明下标范围。ConditionalReads 从另一个方向入手，按已知的分支条件拆开汇合点中的选择和读取。}{访问合法与值可复用是两个问题。前者关心能否安全解引用，后者还必须确认中间没有可能改变该值的写入。}{32.00}
+\Owner{654}{786}{class}{ProvenRead}{利用数组容量和已知下标约束检查读取。}
+\Ctor{662}{672}{ProvenRead}{收集入口中静态可知的局部数组长度。}
+\Member{674}{680}{collect}{建立指针与数组下标、大小之间的映射。}
+\Member{682}{711}{slowFeedback}{识别会加长循环反馈依赖的路径。}
+\Member{713}{715}{feedsDivisions}{从当前分支开始检查后续除法依赖。}
+\Member{717}{735}{feedsDivisions}{结合目标集合追踪汇合后的除法依赖。}
+\Member{737}{752}{substitute}{寻找同一数组上已经读过的替代地址。}
+\Member{754}{785}{permits}{验证目标下标在该数组的安全范围内。}
+\Data{657}{657}{Address}{保存下标与所在数组的容量。}
+\Owner{788}{930}{class}{ConditionalReads}{按控制流来源拆开依赖条件的读取。}
+\Ctor{794}{794}{ConditionalReads}{接入生成指令所需的上下文。}
+\Member{797}{813}{collect}{收集到达汇合点的路径和相关使用信息。}
+\Member{815}{821}{type}{识别可复制指令的结果类型。}
+\Member{823}{838}{cloneRhs}{复制右侧表达式，用路径条件简化地址选择。}
+\Member{840}{929}{split}{验证拆分条件，重写各路径及汇合值。}
+\Data{796}{796}{Edge}{保存路径的起点、终点和条件值。}
+\RefEnd
+
+% 19 / impl/RangeAnalysis.java
+\RefPage{19}{RangeAnalysis}{impl/RangeAnalysis.java}{文件 08 / 15　·　第 1 / 2 页}{从已知条件推导数值范围}{用闭区间近似变量可能取到的值。常量对应一个点，合流需要覆盖所有可能来源。只有当前路径必然成立的约束才能支持后续改写。}{若区间无法证明 x 非负，带符号的 x / 4 就不能直接替换成算术右移。负数除法需要向零截断。}{25.27}
+\Owner{8}{636}{class}{RangeAnalysis}{传播整数区间，识别循环和内存读写中的约束。}
+\Ctor{10}{10}{RangeAnalysis}{连接全局区间表与优化器。}
+\Member{12}{45}{selectedRange}{将比较信息带入 select 的两侧求区间。}
+\Member{50}{61}{boundGlobalArrays}{在模块范围分析全局数组可存储的值。}
+\Member{63}{97}{countedRanges}{从计数循环的起点和比较中推导下标范围。}
+\Member{99}{108}{boundArrayLoads}{为能追踪来源的数组读取补充区间。}
+\Member{110}{150}{proveArraySigns}{对候选数组进一步验证非负性等符号条件。}
+\Member{152}{207}{arrayRanges}{汇总指针归属、存入区间和读取结果。}
+\Member{209}{236}{useEdgeConstants}{将一条边上确定的常量用于对应路径。}
+\Member{238}{265}{simplifyComparisons}{对结果已由区间确定的比较记录替换值。}
+\Member{269}{313}{exitRanges}{推导循环退出边能够成立的范围。}
+\Member{315}{338}{inferBounds}{根据指令右侧和已有区间传播边界。}
+\Member{340}{374}{boundPhiChains}{从相互依赖的 phi 输入中求出可用界。}
+\Member{376}{437}{refineArithmetic}{利用分支方向细化路径内的算术改写。}
+\Member{439}{441}{inductionRanges}{无已有证明时推导归纳变量范围。}
+\Member{443}{464}{possibleMax}{递归估计状态值的可能上界，限制搜索深度。}
+\Member{466}{468}{inductionRanges}{把已证实的区间传入归纳分析。}
+\Member{470}{515}{inductionRanges}{结合循环体下标范围和入口保护建立区间。}
+\Member{517}{572}{specializeRanges}{为满足区间条件的循环构造专门路径。}
+\Member{574}{634}{retryRanges}{先执行一段前缀，再检查能否转入批量路径。}
+\Data{272}{272}{Edge}{标识带有特定变量的控制流边。}
+\RefEnd
+
+% 20 / impl/RangeAnalysis.java
+\RefPage{20}{RangeAnalysis}{impl/RangeAnalysis.java}{文件 08 / 15　·　第 2 / 2 页}{二维布局与窄存储}{控制流分析提供循环结构，区间分析提供元素的取值范围。存储层改写还需核对声明和所有用途能否同步变更。}{缩窄的是数组中的存储类型。程序要继续用 i32 运算时，读取后须按记录的符号规则重新扩展。}{29.53}
+\Owner{638}{830}{class}{MatrixLayout}{识别矩阵形状，估计不同访问顺序的代价。}
+\Ctor{651}{670}{MatrixLayout}{从模块扫描全局矩阵与函数相关信息。}
+\Member{672}{672}{enter}{切换到当前函数的矩阵分析上下文。}
+\Member{674}{745}{ranges}{从矩阵访问关系提取可用范围信息。}
+\Member{747}{829}{apply}{对可统一重写的矩阵交换行列寻址顺序。}
+\Data{644}{644}{Shape}{保存矩阵的总行数与列数。}
+\Data{645}{645}{Row}{记录行指针所属的矩阵和行下标。}
+\Owner{832}{973}{class}{CompactStorage}{为有范围证明的数组选择更窄的存储类型。}
+\Member{851}{864}{consider}{按数组大小和元素范围筛选候选布局。}
+\Member{868}{878}{scan}{为扫描循环选择允许的窄元素表示。}
+\Member{880}{887}{comparison}{检查比较阈值能否在窄类型中表示。}
+\Member{889}{959}{inspect}{逐段检查声明、地址、加载与写入是否兼容。}
+\Member{961}{972}{apply}{对通过整体检查的候选应用已记录的改动。}
+\Data{846}{846}{Change}{保存要改写的行号、布局和目标指令。}
+\Data{866}{866}{Element}{表示元素的窄类型和有无符号。}
+\Owner{837}{844}{class}{Layout}{追踪数组原类型、新类型、扩展规则和有效性。}
+\Ctor{840}{842}{Layout}{选定符号扩展或零扩展。}
+\Member{843}{843}{cast}{为特定布局替换元素类型文本。}
+\RefEnd
+
+% 21 / impl/LoopOptimizer.java
+\RefPage{21}{LoopOptimizer}{impl/LoopOptimizer.java}{文件 09 / 15　·　第 1 / 2 页}{选择循环变换}{先从回边、比较和更新式识别归纳变量。能确定边界后，才决定直接求解、小循环展开、向量化或保留标量路径。}{transformLoops 的 sink 参数用于区分两次循环扫描。它与 optimizeFunction 的 finish 开关属于两个层次。}{26.55}
+\Owner{8}{669}{class}{LoopOptimizer}{匹配可分析的循环，决定变换顺序和展开宽度。}
+\Ctor{10}{10}{LoopOptimizer}{保存模块上下文。}
+\Member{12}{51}{closeLinearLoop}{尝试直接计算简单线性循环的最终状态。}
+\Member{55}{67}{indexStrides}{找出随归纳变量按步长移动的地址。}
+\Member{71}{112}{laneAddresses}{记录相邻访问的基址、偏移和边界信息。}
+\Member{114}{130}{normalizeLoopTests}{将循环退出比较整理为后续可匹配的形式。}
+\Member{132}{212}{peelDivisorLoops}{提取试除循环的一部分并尝试批量检查。}
+\Member{214}{288}{forwardNeighbor}{查找可由相邻迭代复用的读写结果。}
+\Member{290}{330}{delayNeighbor}{重排加法链，让上轮结果尽量晚地参与。}
+\Member{332}{347}{shortRemainder}{检查体内是否有范围较小的余数运算。}
+\Member{356}{372}{adjustedLoad}{匹配极值候选中的读取及其加减偏移。}
+\Member{374}{384}{fixedProgression}{推导已知起点、界与步长覆盖的区间。}
+\Member{386}{403}{smallShiftedRemainder}{判断偏移后的下标取余能否利用已知界。}
+\Member{405}{667}{transformLoops}{识别循环、尝试专门变换并构造展开与收尾。}
+\Data{69}{69}{Stream}{描述共享基址和元素类型的访问序列。}
+\Data{70}{70}{LaneAddress}{保存访问序列、相对位移与界限证明。}
+\Data{217}{217}{Access}{标记相邻访问的对象、类型和偏移。}
+\Data{222}{222}{Write}{记录一次写入的目的指针与值。}
+\Owner{349}{355}{record}{OffsetLoad}{描述数组加载参与加减偏移后的形式。}
+\Member{350}{354}{at}{根据初始偏移推导调整后的值域。}
+\RefEnd
+
+% 22 / impl/LoopOptimizer.java
+\RefPage{22}{LoopOptimizer}{impl/LoopOptimizer.java}{文件 09 / 15　·　第 2 / 2 页}{四种有明确条件的循环改写}{同一个循环可能满足多种形状。每个辅助类先检查自己依赖的条件，主调方法根据返回值决定是否继续尝试其他路径。}{SmallLoops 要求迭代次数可知且不超过 16 次，还要满足代码量预算。已知循环上界不等于一定适合完全展开。}{27.96}
+\Owner{671}{751}{class}{SmallLoops}{对成本可控的小循环生成直线指令。}
+\Ctor{674}{674}{SmallLoops}{取得临时值分配器及其他循环分析结果。}
+\Member{678}{686}{choose}{分治比较候选，同时保留获胜位置。}
+\Member{688}{750}{emit}{核算次数和成本，展开并修正循环出口。}
+\Data{676}{676}{Pair}{将候选值与原始位置保存在一起。}
+\Owner{753}{862}{class}{CyclicAccess}{处理下标取余造成的周期性绕回。}
+\Ctor{758}{758}{CyclicAccess}{接入循环变换所需的共享上下文。}
+\Member{760}{861}{split}{将可连续访问的区间与绕回位置分开处理。}
+\Data{756}{756}{Phase}{记录下标偏移及取模的周期。}
+\Owner{864}{1002}{class}{RepeatCells}{合并外层重复执行的同一批单元更新。}
+\Ctor{868}{868}{RepeatCells}{绑定生成器以写入新表达式。}
+\Member{869}{869}{op}{生成一条有结果的算术指令。}
+\Member{871}{887}{factor}{计算重复更新对应的累计系数。}
+\Member{889}{893}{uses}{检查表达式是否引用受限的值。}
+\Member{895}{1001}{apply}{验证读写形状，合并可等价重复的单元更新。}
+\Owner{1004}{1121}{class}{SparseResult}{仅计算循环结束后实际会被读取的少量位置。}
+\Ctor{1008}{1008}{SparseResult}{连接优化上下文。}
+\Member{1010}{1022}{ordinary}{限制可复制到循环出口的表达式种类。}
+\Member{1024}{1120}{apply}{找出有需求的下标，重建对应计算并绕开原循环。}
+\RefEnd
+
+% 23 / impl/Vectorizer.java
+\RefPage{23}{Vectorizer}{impl/Vectorizer.java}{文件 10 / 15　·　第 1 / 2 页}{由标量循环选择向量路径}{尝试把多次迭代排进向量。每条路径都要验证数据依赖、访问顺序和边界。求极值时还要保留原来在相等元素之间的选择顺序。}{元素相等时，原程序可能要求第一次或最后一次出现的位置。joinWinners 同时比较值和下标，倒序扫描也要保持这个规则。}{29.53}
+\Owner{8}{996}{class}{Vectorizer}{识别向量化机会，组织批量执行与标量收尾。}
+\Ctor{10}{10}{Vectorizer}{保存优化器上下文，复用分析和指令生成器。}
+\Member{15}{20}{splat}{将单个 i32 值复制到四个通道。}
+\Member{22}{41}{extremum}{识别由比较与选择组成的极值更新。}
+\Member{43}{77}{indexedExtremum}{找出同时维护极值与位置的循环。}
+\Member{79}{88}{joinWinners}{合并两组候选，按方向与平局规则选位置。}
+\Member{90}{106}{combineWinner}{按比较条件合并获胜值及位置。}
+\Member{509}{557}{storePlan}{处理可丢弃的写入并建立向量计划。}
+\Member{559}{608}{shortReduction}{根据小范围动态上界生成短归约。}
+\Member{610}{656}{vectorizeChain}{整理多步加减链，尝试转成向量归约。}
+\Member{659}{731}{broadcastUpdate}{为固定位置加载与连续写回生成带检查的路径。}
+\Member{733}{922}{vectorize}{组织向量计算、循环更新、退出和剩余迭代。}
+\Member{924}{930}{horizontal}{通过两次重排与合并把四个通道归约成标量。}
+\Member{932}{932}{loadRange}{查询被加载元素的已知范围。}
+\Member{934}{946}{firstWins}{检查首个候选是否必然优于初始值。}
+\Member{948}{994}{forwardWinner}{用已知的获胜值替换出口处的重复读取。}
+\Data{12}{12}{Distance}{用常量和可选变量表示偏移差。}
+\Data{13}{13}{Access}{把一次访问表示成基址和相对偏移。}
+\RefEnd
+
+% 24 / impl/Vectorizer.java
+\RefPage{24}{Vectorizer}{impl/Vectorizer.java}{文件 10 / 15　·　第 2 / 2 页}{为四个通道生成指令}{VectorPack 处理一个具体循环。它保存循环不变量、通道中的临时值和地址偏移。遇到无法安全转换的指令时，调用方可以放弃这份计划。}{向量中的四个位置称为通道。一次处理 16 个元素时，可以连续发出四组四通道指令，单条向量指令的宽度仍然是 4。}{31.29}
+\Owner{108}{507}{class}{VectorPack}{将一个循环体翻译为四通道操作。}
+\Ctor{131}{160}{VectorPack}{收集局部值与指令，准备除余等改写。}
+\Member{162}{173}{vector}{取得已有向量值，或广播循环不变量。}
+\Member{175}{181}{offset}{从下标表达式分离常量与变量偏移。}
+\Member{183}{210}{checkOffsets}{对比访问间距，筛查跨迭代的内存冲突。}
+\Member{212}{217}{address}{构造当前组首元素的指针。}
+\Member{219}{242}{legalMemory}{检查读写次序和可能重叠的地址。}
+\Member{244}{258}{varyingDivision}{根据分子范围选择通道除法并复用商。}
+\Member{260}{275}{vectorQuotient}{发出向量除法或使用预先计算的倒数。}
+\Member{277}{326}{division}{区分常量、循环不变与逐通道变化的除数。}
+\Member{330}{362}{boundPrefix}{推导前缀极值计算中的取值界。}
+\Member{364}{368}{combinePrefix}{合并两个向量的加减或极值结果。}
+\Member{370}{395}{prefixValue}{生成前缀运算并接入上一组的状态。}
+\Member{397}{401}{mask}{构造通道选择所需的掩码。}
+\Member{403}{419}{constantProduct}{将适合的常量乘积拆成移位和加减。}
+\Member{421}{506}{emitPack}{翻译一组指令，更新各通道的结果映射。}
+\Data{113}{113}{MemoryOp}{记录一次向量内存操作所需的访问信息。}
+\RefEnd
+
+% 25 / impl/WinnerReuse.java
+\RefPage{25}{WinnerReuse}{impl/WinnerReuse.java}{文件 11 / 15　·　第 1 / 2 页}{重复扫描时复用极值}{外层循环反复寻找数组中的最优元素时，先检查此前结果会受到哪些写入影响。PartialRanks 将候选分组，保存各组的比较结果。}{把得分和位置合在同一个 i64 比较键里，可以在选出得分的同时保留获胜位置。编码时还要考虑相同得分的先后顺序。}{27.96}
+\Owner{8}{421}{class}{WinnerReuse}{跟踪跨轮保留的极值、位置和对应数组。}
+\Ctor{10}{10}{WinnerReuse}{连接循环和向量分析所需的上下文。}
+\Member{15}{63}{tracked}{识别外层循环传递的候选及受影响的单元。}
+\Member{65}{67}{carried}{拼接从入口和回边取值的 phi。}
+\Member{229}{231}{block}{创建具备唯一名称的基本块。}
+\Member{235}{293}{finishPlan}{检查获胜结果稳定后能否简化剩余迭代。}
+\Member{295}{335}{finish}{构造稳定性检查与后续重复执行路径。}
+\Member{337}{420}{split}{核对循环边界，选择可复用极值的扫描方案。}
+\Data{13}{13}{Carry}{记录外层块、候选值、单元及评分表达式。}
+\Data{233}{234}{Finish}{封装后续计算的状态、比较条件和界限。}
+\Owner{70}{227}{class}{PartialRanks}{按组保存局部胜者，再组合出全局胜者。}
+\Ctor{81}{92}{PartialRanks}{根据起点、步长和次数准备分组信息。}
+\Member{93}{93}{emit}{把指令写入当前块并取得结果名。}
+\Member{95}{97}{pointer}{生成访问分组结果的指针。}
+\Member{99}{102}{prefer}{依据排序规则从两个比较键中择优。}
+\Member{104}{116}{entry}{计算元素得分，把得分与位置编码到同一键。}
+\Member{118}{133}{group}{在组内成对比较得到该组的胜者。}
+\Member{135}{168}{publish}{解码得分和位置，回填循环出口所需的状态。}
+\Member{170}{226}{expand}{生成分组初始化、局部更新和结果合并路径。}
+\RefEnd
+
+% 26 / impl/WinnerReuse.java
+\RefPage{26}{WinnerReuse}{impl/WinnerReuse.java}{文件 11 / 15　·　第 2 / 2 页}{用变动量更新累计结果}{IncrementalFold 对重复扫描的递推式分离初始值和数组贡献。某个元素被改写时，根据位置给新旧贡献之差加权，再更新累积量。}{如果新的写入不满足快速计算的要求，生成的代码需要保留原始计算路径。inspect 也会拒绝无法跟踪副作用的指令。}{31.29}
+\Owner{423}{764}{class}{IncrementalFold}{把可跟踪的重复归约转成增量维护。}
+\Ctor{438}{438}{IncrementalFold}{保存当前优化器及其共享状态。}
+\Member{440}{443}{privateCell}{确认地址来自入口处的私有数组。}
+\Member{445}{480}{collect}{收集一次贡献计算依赖的定义和数组读取。}
+\Member{482}{515}{recognize}{检查递推式、步长、初值及可维护的项。}
+\Member{517}{517}{op}{发出计算指令并取得结果名。}
+\Member{518}{518}{block}{为增量路径创建命名唯一的块。}
+\Member{520}{531}{evaluate}{在指定位置计算贡献，允许代入写入后的值。}
+\Member{533}{533}{product}{按整数回绕或指定模数计算乘积。}
+\Member{535}{560}{initialize}{检查缓存标记，必要时扫描并计算初始贡献。}
+\Member{562}{573}{apply}{合并初值的影响与累计偏移，得到归约结果。}
+\Member{575}{624}{update}{按变化位置和递推系数更新累计偏移。}
+\Member{629}{643}{inspect}{扫描读写，记录修改并排除不可跟踪的操作。}
+\Member{645}{677}{track}{在写入附近插入维护步骤，串联更新块。}
+\Member{679}{763}{expand}{检查控制流和可用信息，生成增量执行路径。}
+\Data{626}{626}{Edit}{标识写入行、数组基址与下标。}
+\Data{627}{627}{Chain}{记录更新链末端块及其累计偏移。}
+\RefEnd
+
+% 27 / impl/Recurrences.java
+\RefPage{27}{Recurrences}{impl/Recurrences.java}{文件 12 / 15　·　第 1 / 3 页}{识别循环携带的状态}{如果本轮的结果会作为下一轮的输入，就出现了递推。这里寻找可以用一次线性组合表示的更新式，并区分每一步的中间值是否还会被使用。}{expandObservedRecurrence 会保留中间状态。例如循环每轮都要把结果写入数组，只计算末尾状态就会漏掉前面的写入。}{26.55}
+\Owner{8}{985}{class}{Recurrences}{识别递推计算，生成批量更新与剩余处理。}
+\Ctor{10}{10}{Recurrences}{保存分析、向量化和生成指令所需的上下文。}
+\Member{12}{52}{emitForm}{按计划中的系数生成一次取模线性组合。}
+\Member{57}{63}{permutationSize}{根据系数与模数的公因数判断置换规模。}
+\Member{65}{102}{independentUpdate}{分离只依赖自身状态的仿射更新式。}
+\Member{107}{123}{runtimeWeights}{在运行时计算模数相关的各通道系数。}
+\Member{125}{130}{weightStep}{更新一个系数并按给定除数取余。}
+\Member{132}{178}{indexedLanes}{为各步组合输入状态、循环下标和常量项。}
+\Member{180}{235}{rollResidue}{在展开后的循环中滚动维护下标余数。}
+\Member{237}{243}{phaseStep}{用比较和选择实现一次有限范围内的绕回。}
+\Member{245}{327}{indexedStream}{为含下标的递推生成多步执行路径。}
+\Member{329}{389}{expandObservedRecurrence}{展开仍需提供各步中间结果的递推。}
+\Member{393}{401}{inputScale}{从二元表达式提取状态项的倍率。}
+\Member{403}{441}{reduction}{匹配累计状态、贡献项和可选的取模操作。}
+\Member{443}{523}{shortReduction}{为次数较少的递推归约安排批量计算。}
+\Data{54}{54}{Affine}{记录一次仿射更新的倍率和偏移。}
+\Data{55}{55}{StreamUpdate}{描述独立状态的更新规则及模数。}
+\Data{104}{104}{Weight}{记录状态项、下标项和常量项的系数。}
+\Data{105}{105}{RuntimeWeights}{保存扩展位宽的除数及各通道权重。}
+\Data{391}{391}{Accumulation}{记录归约变量、中间和、贡献项与模数。}
+\RefEnd
+
+% 28 / impl/Recurrences.java
+\RefPage{28}{Recurrences}{impl/Recurrences.java}{文件 12 / 15　·　第 2 / 3 页}{组合多步计算}{将连续多步的变化合在一起，可以减少逐步依赖。生成批量代码时，除了计算结果，还要安排入口检查、回边更新以及不足一批时的剩余执行。}{把多次取余推迟到最后一次需要数值范围保证。若中途先发生整数溢出，合并后的数学表达式可能与原程序的结果不同。}{32.00}
+\More{Recurrences}
+\Member{525}{540}{vectorTerms}{用向量计划生成一批归约贡献项。}
+\Member{542}{570}{scalarTerms}{按标量顺序复制并收集每一步的贡献项。}
+\Member{572}{580}{reducePairs}{成对合并各项，形成树形归约。}
+\Member{584}{627}{weightedReduction}{按递推倍率加权，同时返回有效性条件。}
+\Member{629}{710}{deferRemainder}{判定能否推迟取余并构造带检查的批量路径。}
+\Member{712}{731}{applyAffine}{应用一次仿射函数，按需扩宽位数并取余。}
+\Member{733}{787}{composePowers}{匹配可连续复合的更新式并生成快速路径。}
+\Member{789}{792}{repeatPeriodic}{将周期重复执行转交给仿射复合逻辑。}
+\Member{794}{810}{repeatAffine}{按次数的二进制位反复平方并累计变换。}
+\Member{812}{859}{reverseModulo}{为下标递减的模递推构造批处理。}
+\Member{861}{924}{combineModularSteps}{合成多步模递推，处理界限和运行时条件。}
+\Member{926}{963}{widenTransfer}{将已有的传递计划多次倍增以覆盖更长区段。}
+\Member{965}{983}{finishBatch}{连接批处理入口、回边和原标量循环。}
+\Data{582}{582}{WeightedResult}{一并返回加权结果和它的有效性条件。}
+\RefEnd
+
+% 29 / impl/Recurrences.java
+\RefPage{29}{Recurrences}{impl/Recurrences.java}{文件 12 / 15　·　第 3 / 3 页}{递推分析返回的三种计划}{AffinePower 组合仿射更新，ModularRecurrence 分析多状态模递推，IndexedRecurrence 保留下标对状态的影响。}{以 x 变为 2x + 3 为例，连续两步会得到 4x + 9。计划可以组合倍率和偏移，但仍需满足源码要求的溢出与取模条件。}{22.07}
+\Owner{987}{1036}{record}{AffinePower}{保存仿射递推的状态名、倍率、偏移和模数。}
+\Member{988}{1031}{match}{从循环初值、更新和指令中匹配仿射递推。}
+\Member{1033}{1035}{invariant}{检查候选操作数是否在循环中保持不变。}
+\Owner{1038}{1240}{class}{ModularRecurrence}{为多个相关状态构造取模传递计划。}
+\Ctor{1073}{1077}{ModularRecurrence}{初始化待分析的状态和表达式信息。}
+\Member{1079}{1082}{analyze}{使用默认的正向下标分析。}
+\Member{1084}{1145}{analyze}{按指定方向推导系数、批宽和安全界限。}
+\Member{1147}{1153}{guard}{验证常量范围或登记运行时待检查的量。}
+\Member{1155}{1162}{includePeriod}{合入新的周期约束。}
+\Member{1164}{1169}{upper}{估计表达式在给定范围内的上界。}
+\Member{1171}{1189}{fits}{检查中间计算是否容纳在允许的数值范围。}
+\Member{1191}{1195}{literal}{将字面量编码成系数表示。}
+\Member{1197}{1200}{value}{获取符号或常量的系数表示。}
+\Member{1202}{1239}{compose}{按指令组合输入表达式的系数。}
+\Data{1063}{1063}{Op}{保存参与分析的运算信息。}
+\Owner{1039}{1061}{record}{Plan}{记录模数、步数、受保护符号和输出系数。}
+\Member{1041}{1060}{doubled}{将传递计划与自身复合，步数翻倍。}
+\Owner{1242}{1334}{record}{IndexedRecurrence}{表示带下标项的单状态递推及其限制。}
+\Member{1259}{1262}{form}{将变量或整数解析成线性形式。}
+\Member{1264}{1333}{analyze}{解析更新式，求出系数、周期和可用批宽。}
+\Owner{1244}{1257}{record}{Form}{表示状态项、下标项和常量项组成的形式。}
+\Member{1245}{1248}{scale}{将各项按给定正整数放大。}
+\Member{1249}{1252}{add}{将两个相容的线性形式相加。}
+\Member{1253}{1256}{checked}{检查系数边界，返回可表示的形式。}
+\RefEnd
+
+% 30 / impl/CycleReduction.java
+\RefPage{30}{CycleReduction}{impl/CycleReduction.java}{文件 13 / 15　·　第 1 / 3 页}{识别周期并跨过重复部分}{当下标按固定步长变化，取余会产生重复序列。CycleReduction 组合多个序列的周期，检查数值界限，计算能完整跨过多少轮。}{若下标每步加 2，模 6 的余数从 0 开始依次为 0、2、4，三步就会重复。多个这样的序列需要找到共同的重复长度。}{25.27}
+\Owner{8}{245}{class}{CycleReduction}{判断是否能用整周期更新代替重复计算。}
+\Ctor{17}{17}{CycleReduction}{连接当前优化器和它的指令生成工具。}
+\Member{19}{22}{gcd}{用辗转相除法求最大公因数。}
+\Member{24}{34}{within}{检查等差变化的数值界并登记必要条件。}
+\Member{36}{44}{include}{由步长和模数求周期，再合入公共周期。}
+\Member{46}{52}{includeVariable}{检查能否接纳由循环外变量给出的除数。}
+\Member{54}{120}{periodic}{跟踪下标表达式与累计量，验证周期结构。}
+\Member{122}{124}{run}{从普通循环入口尝试周期归约。}
+\Member{126}{128}{run}{接入已有向量路径，再尝试周期归约。}
+\Member{130}{244}{run}{结合可选的周期映射构造探测、跳步和收尾。}
+\Data{13}{13}{Progression}{记录数列起点、步长与可选的外部加数。}
+\Owner{247}{332}{class}{SignedCycle}{处理带符号余数递推的方向和幅度。}
+\Ctor{253}{255}{SignedCycle}{保存递推状态与参与取余的表达式。}
+\Member{257}{285}{match}{从循环体识别适用的带符号更新。}
+\Member{287}{287}{op}{向指定块写出指令并取得结果名。}
+\Member{288}{292}{magnitude}{生成计算数值幅度的指令。}
+\Member{294}{299}{accumulate}{通过 phi 累积当前周期的观测量。}
+\Member{301}{304}{observe}{让探测块兼任循环头，收集周期变化。}
+\Member{306}{316}{observe}{分开循环头与探测块，记录变化并检查。}
+\Member{318}{323}{monotone}{比较绝对值总和与净变化量，判断是否同向。}
+\Member{325}{331}{skip}{根据周期变化和重复次数推进当前状态。}
+\RefEnd
+
+% 31 / impl/CycleReduction.java
+\RefPage{31}{CycleReduction}{impl/CycleReduction.java}{文件 13 / 15　·　第 2 / 3 页}{跟踪状态与整段跳过}{有时单看下标无法确定循环是否重复。OrbitReduction 还要比较会影响后续执行的状态，PeriodicMap 则记录一段更新对状态产生的变换。}{下标余数相同只能说明相位重复。若下一步还依赖另一个状态，必须验证它也回到相同取值，或另行推导它如何变化。}{21.18}
+\Owner{334}{605}{class}{OrbitReduction}{识别循环状态的重复轨迹并加速后续迭代。}
+\Ctor{341}{341}{OrbitReduction}{保存当前优化器，准备生成控制流。}
+\Member{343}{364}{additive}{检查指定状态是否只通过加性更新传播。}
+\Member{366}{394}{phase}{计算下标引起的重复周期。}
+\Member{396}{396}{op}{在目标块生成用于状态更新的指令。}
+\Member{398}{411}{capacity}{估算相位和需要精确比较的状态组合数。}
+\Member{413}{604}{run}{组织重复状态探测、整轮推进和余下计算。}
+\Owner{607}{766}{class}{PeriodicMap}{把一个周期的取模更新整理成可复合的变换。}
+\Ctor{618}{618}{PeriodicMap}{记录目标状态与生成上下文。}
+\Member{620}{629}{tryFold}{对单状态取余循环尝试周期合并。}
+\Member{631}{639}{forOrbit}{为重复轨迹的分析匹配状态变换。}
+\Member{641}{678}{match}{分解倍率、加减项和模数，验证输入依赖。}
+\Member{680}{680}{op}{将状态计算写入指定块。}
+\Member{682}{706}{observe}{观测一轮更新并累计变换所需的量。}
+\Member{708}{726}{skip}{把一个周期的变换重复应用多次。}
+\Member{728}{731}{guard}{检查初始值是否在允许的模数范围内。}
+\Member{733}{760}{probe}{生成探测代码，验证可用时转入周期计算。}
+\Member{762}{765}{apply}{用已收集的变换计算更新后的状态。}
+\Data{609}{609}{Term}{记录一个操作数以及它是否作为减项。}
+\Owner{768}{907}{class}{PeriodicRuns}{合并由周期条件区分的连续执行区段。}
+\Ctor{770}{770}{PeriodicRuns}{接入共享的优化上下文。}
+\Member{771}{771}{op}{发出指令并返回临时结果。}
+\Member{772}{772}{rhs}{从赋值文本中取得等号右边的内容。}
+\Member{773}{776}{within}{用偏移和无符号比较检查对称范围。}
+\Member{778}{906}{run}{匹配循环头与条件块，构造分段执行路径。}
+\RefEnd
+
+% 32 / impl/CycleReduction.java
+\RefPage{32}{CycleReduction}{impl/CycleReduction.java}{文件 13 / 15　·　第 3 / 3 页}{按条件触发的位置分批执行}{若更新只在某个余数出现时触发，可以先列出一轮中的这些位置，再计算两次触发之间的累计变化。无法验证快速结果时，按原顺序重算。}{例如每八步在余数为 3 时更新一次特殊状态，其他位置只做累加。idle 处理连续的普通步骤，event 单独计算触发的那一步。}{29.53}
+\Owner{910}{1243}{class}{PhaseBatch}{按周期条件安排批量计算和逐步重算。}
+\Ctor{930}{930}{PhaseBatch}{保存当前循环和生成器，准备收集定义。}
+\Member{932}{996}{gather}{扫描条件、余数和累计状态，整理触发位置。}
+\Member{998}{1015}{linear}{递归拆开加减项，记录每一项的符号。}
+\Member{1017}{1017}{op}{在当前指令序列中生成一个结果值。}
+\Member{1019}{1028}{stationary}{追踪依赖，判断一个值在区段内是否固定。}
+\Member{1030}{1040}{evaluate}{在当前相位代入已知值，计算表达式。}
+\Member{1042}{1051}{prefix}{由完整周期和余段算出余数序列的前缀和。}
+\Member{1053}{1056}{offset}{生成相对于当前位置的偏移值。}
+\Member{1058}{1070}{addSaw}{把周期性变化的余数项加入区段总和。}
+\Member{1072}{1076}{check}{累加运行时必须满足的范围条件。}
+\Member{1078}{1133}{idle}{一次计算没有特殊事件的连续区段。}
+\Member{1135}{1159}{event}{按原更新规则处理一次条件触发。}
+\Member{1161}{1209}{emit}{安排完整批次的入口、更新、检查和退出。}
+\Member{1211}{1242}{replay}{快速路径检查失败时，重算该批并汇合。}
+\Data{916}{916}{Test}{记录判断的相位以及相等或不等关系。}
+\Data{918}{918}{Part}{表示参与求和的一项及其符号。}
+\Data{919}{919}{Sum}{记录累计量、模数、各项和周期性变化。}
+\RefEnd
+
+% 33 / impl/Arithmetic.java
+\RefPage{33}{Arithmetic}{impl/Arithmetic.java}{文件 14 / 15　·　第 1 / 2 页}{降低循环里的整数运算成本}{算术改写先找重复的计算与可用的范围信息。若除数在循环中不变，可以把部分准备工作移到循环之前，体内只保留与本轮输入有关的步骤。}{共享同一除数并不意味着所有分子都适用同一条快速路径。还要确认符号、范围和中间乘积所需的位数。}{29.53}
+\Owner{8}{849}{class}{Arithmetic}{改写乘法、除法、余数及低位掩码运算。}
+\Ctor{10}{10}{Arithmetic}{连接范围分析和 IR 生成器。}
+\Member{14}{64}{composeMaskedValues}{合并只关心低位的掩码与算术表达式。}
+\Member{66}{89}{reduceConstantMultiplication}{将适合的常量乘法改写为移位和加减。}
+\Member{91}{101}{adjustedReciprocal}{保护除数并生成经过修正的浮点倒数。}
+\Member{105}{117}{prepareReciprocal}{为固定除数预先计算整数倒数所需的信息。}
+\Member{119}{130}{directRemainder}{利用宽乘积的高低部分构造余数。}
+\Member{136}{146}{highMultiplier}{计算用于高位乘法的乘数。}
+\Member{148}{157}{scaledQuotient}{通过缩放和乘法生成商。}
+\Member{161}{196}{collectDivisions}{收集可共用计算的除法与缩放项。}
+\Member{198}{228}{lowerInvariantDivision}{将不变除数的准备步骤移出循环体。}
+\Member{230}{252}{nonnegativeOnEntry}{分析入口条件是否足以证明值非负。}
+\Member{254}{307}{remainderTests}{识别只用于比较的余数并简化判断。}
+\Member{309}{383}{oneCorrection}{对范围足够小的余数计算只做一次修正。}
+\Member{385}{439}{combineRemainders}{结合值域合并相互关联的取余操作。}
+\Data{15}{15}{Low}{保存低位表达式的来源、倍率、偏移与掩码。}
+\Data{103}{103}{Reciprocal}{缓存除数幅度和计算余数所需的倒数参数。}
+\Data{159}{159}{DivPart}{记录被除数、除数、商和缩放比例。}
+\RefEnd
+
+% 34 / impl/Arithmetic.java
+\RefPage{34}{Arithmetic}{impl/Arithmetic.java}{文件 14 / 15　·　第 2 / 2 页}{根据取值范围选择除余实现}{常量除数可以结合输入的线性形式和数值范围进一步简化。遇到条件选择，分析会追溯到比较成立的那条路径，得到更精确的界。}{有符号除法要向零截断。对负数做除以 2 的计算时，halfOf 先取符号位作修正，再进行算术右移。}{29.53}
+\More{Arithmetic}
+\Member{471}{487}{fractionalProduct}{将可拆分的输入与倒数相乘并合并各项。}
+\Member{490}{512}{linearInput}{从表达式中提取来源、倍率和偏移。}
+\Member{516}{525}{affineFraction}{为给定定义域求出可用的定点线性系数。}
+\Member{527}{572}{narrowRemainder}{在受限的输入范围内用较窄的计算求余。}
+\Member{574}{586}{sharedFactor}{查询其他取余式能否共用相同因子。}
+\Member{588}{597}{halfOf}{加入符号修正，生成向零截断的除二运算。}
+\Member{599}{612}{selectHalf}{对选择表达式的候选值分别生成除二运算。}
+\Member{614}{648}{underOrder}{在指定比较结果成立时推导被除数的界。}
+\Member{650}{703}{conditionalDividends}{找出受条件约束的被除数并细化区间。}
+\Member{705}{847}{lowerConstantDivision}{按常量除数、用途和符号范围选择改写。}
+\Data{489}{489}{LinearInput}{表示由一个源值线性变换得到的输入。}
+\Data{514}{514}{Fraction}{存放定点线性计算的斜率与截距。}
+\Owner{441}{469}{class}{WeightedSum}{将算术表达式整理为带权项与常量偏移。}
+\Member{445}{468}{collect}{递归收集可用的项，并限制深度和项数。}
+\Owner{851}{920}{class}{QuotientRuns}{按批次处理连续除法以及相关的商或余数和。}
+\Ctor{853}{853}{QuotientRuns}{保存当前优化器引用。}
+\Member{855}{919}{run}{识别重复相除的循环，组合一批商及累计项。}
+\RefEnd
+
+% 35 / impl/LoopRotation.java
+\RefPage{35}{LoopRotation}{impl/LoopRotation.java}{文件 15 / 15　·　第 1 / 2 页}{重新安排循环检查}{循环旋转会重新安排条件检查和循环体的位置。入口检查仍需正确处理一次也不执行的情况。对带边界的扫描，还要保证检查次序不会导致越界。}{advanceProduct 利用单调关系试探第 32 步。如果整组能够通过才一次推进 32 步，否则回到原循环继续检查。}{25.27}
+\Owner{8}{466}{class}{LoopRotation}{调整循环入口、回边以及有条件的写入。}
+\Ctor{10}{10}{LoopRotation}{保存生成器，接入已有的控制流分析。}
+\Member{13}{42}{unitDistance}{分析两个状态的相对步长与距离。}
+\Member{44}{54}{orderRun}{检查交替更新是否能按大小关系成段执行。}
+\Member{56}{78}{pathLength}{推导同一条件下可连续执行的路径长度。}
+\Member{80}{159}{groupOrderedSteps}{合并关系保持不变时的多次有序更新。}
+\Member{161}{220}{rotateIdentityStore}{检查循环中的读取及原值写回，重排访问。}
+\Member{222}{259}{batchFixedPoint}{尝试合并反复更新直至状态稳定的步骤。}
+\Member{261}{270}{placeBody}{在输出顺序中把循环体放到循环头之前。}
+\Member{272}{278}{transferGuard}{代入指定下标重建条件及其依赖计算。}
+\Member{280}{369}{foldGuardedStore}{匹配受条件控制的写入并合并控制流。}
+\Member{371}{464}{rotateLoops}{遍历候选循环，调整条件和前驱再连接回边。}
+\Data{12}{12}{OrderedUpdate}{保存控制更新的谓词、生效值和运算种类。}
+\Owner{468}{731}{class}{GuardedScan}{加速有显式边界或乘积条件的扫描。}
+\Ctor{473}{476}{GuardedScan}{保存上下文和识别扫描所需的辅助对象。}
+\Member{478}{478}{definitions}{汇总扫描用的辅助定义，供模块末尾追加。}
+\Member{479}{479}{block}{创建新的扫描基本块。}
+\Member{480}{480}{op}{发出指令并返回临时结果名。}
+\Member{482}{528}{advanceProduct}{用一批末端的乘积条件判断能否整体推进。}
+\Member{530}{580}{fixed}{在边界已知时为固定区间构造快速扫描。}
+\Member{582}{730}{run}{匹配保护条件、加载和停止测试，组织扫描。}
+\RefEnd
+
+% 36 / impl/LoopRotation.java
+\RefPage{36}{LoopRotation}{impl/LoopRotation.java}{文件 15 / 15　·　第 2 / 2 页}{从连续扫描中定位停止位置}{SentinelScan 处理由数组值决定终点的查找，DivisorVectors 处理以整除条件为终点的试探。判断一组里有没有匹配后，还要恢复原程序先遇到的位置。}{数组形参本身通常不含可用长度。SentinelScan 还会从调用关系收集容量信息，保证整组读取处于可访问的空间内。}{32.00}
+\Owner{733}{928}{class}{SentinelScan}{为由元素值决定退出的循环生成批量查找。}
+\Member{744}{747}{name}{从函数定义头提取函数名。}
+\Ctor{749}{773}{SentinelScan}{收集已知数组长度及调用点传入的对象信息。}
+\Member{775}{775}{enter}{切换到当前函数的参数上下文。}
+\Member{777}{780}{capacity}{按局部数组、全局对象或形参查询容量。}
+\Member{782}{782}{block}{创建具有唯一名称的查找块。}
+\Member{783}{783}{op}{向指定块写入一条计算指令。}
+\Member{784}{784}{edge}{为 phi 生成一组输入值与前驱标签。}
+\Member{785}{787}{branch}{发出取决于比较结果的双向跳转。}
+\Member{789}{927}{run}{检查容量、存储宽度和谓词，生成扫描路径。}
+\Owner{930}{1020}{class}{DivisorVectors}{并行试探多个候选除数并保留退出语义。}
+\Ctor{936}{936}{DivisorVectors}{接入优化上下文与指令生成器。}
+\Member{938}{938}{definitions}{返回试除路径需要追加的全局定义。}
+\Member{939}{939}{op}{发出有结果的运算。}
+\Member{940}{940}{rhs}{从指令中分离等号右侧的计算。}
+\Member{942}{1019}{attach}{检查余数测试，接入按组试除的控制流。}
+\RefEnd
+\end{document}

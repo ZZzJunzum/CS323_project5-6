@@ -2,6 +2,12 @@
 
 这个目录可以独立构建和运行 SPL 编译器。课程提供了词法分析器、驱动程序、运行库、构建脚本和公开样例。V10 在 `src/main/java/impl/` 下用 14 个 Java 文件实现 IR 生成与优化。
 
+[**阅读《SPL 编译器架构与方法索引》PDF**](docs/architecture.pdf) · [LaTeX 源文件](docs/architecture.tex)
+
+前 8 页展示整体架构、两轮优化、局部变量与分支的 IR 对照、循环变换和运行样例。第 9–36 页按文件列出类型职责和方法用途。下载 PDF 后可使用页眉导航，点击方法名可查看 [V10 对应版本](https://github.com/ZZzJunzum/CS323_project5-6/tree/e645bb60081a5f9bea03398b6a6a5fe41988c72d/Project6/src/main/java) 的源码行。
+
+在 `Project6/docs/` 中连续运行两次 `xelatex architecture.tex` 即可重建正文、流程图和书签。需要含 CTeX、TikZ、TeX Gyre Heros 和 Inconsolata 的 TeX 环境。中文优先使用 Noto Sans SC 静态字体，未安装时回退到 Fandol。文档不计入课程提交包。
+
 [本仓库的原始 starter](https://github.com/ZZzJunzum/CS323_project5-6/tree/4287495c98d79148eeb7ba9b4e9dd730b05febcb/Project6) 保留全部 18 个原文件，对应[课程仓库的 project6 版本](https://github.com/sqlab-sustech/CS323-Compilers-2026F-Projects/tree/1b545fdf381cda38a283ca065ffe7aca9e4f1b59)。当前版本用 V10 替换了原来的 `IRGenerator.java` 占位实现，保留其余 17 个文件。`Splc.g4` 与原版逐字节相同。
 
 ## 构建和运行
